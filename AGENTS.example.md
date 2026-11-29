@@ -10,8 +10,8 @@ rules in that project. Installing skill files alone does not activate this block
 - Use `plain-communication` for user-facing explanations, questions, updates,
   and reviews. Preserve exact identifiers, negations, conditions, and uncertainty.
 - Before sending a message with two or more prose paragraphs, use `adhd` to
-  append one shorter plain-language version under `**tl;dr**`. Keep the full
-  message. Count paragraphs before the summary; headings, lists, tables,
+  put one shorter plain-language version first, under `**tl;dr**`, then a
+  horizontal rule (`---`), then the full message. Count paragraphs before the summary; headings, lists, tables,
   quotes, and code blocks do not count. Do not reformat to evade the threshold.
   A direct `/adhd` request returns only the rewrite. Respect explicit requests
   for no summary and exact output formats that cannot include one.

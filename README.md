@@ -1,6 +1,6 @@
 # Agent Harness
 
-Reusable agent skills, standing instructions, a child-thread composer, Side chats, and optional weekly
+Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, and optional weekly
 goals with scheduled briefs, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
 installing its skills or preferences into this checkout.
 
@@ -15,18 +15,18 @@ bb plugin install git:https://github.com/Overload119/agent-harness.git@main
 For a new installation that follows tagged patches in the current release line:
 
 ```sh
-bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.2.0'
+bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.4.0'
 ```
 
-This range accepts `0.2.x` releases; `@main` follows the latest commits, including
-unreleased work. An exact `@v0.2.0` install stays pinned. Existing `@main` users
+This range accepts `0.4.x` releases; `@main` follows the latest commits, including
+unreleased work. An exact `@v0.4.0` install stays pinned. Existing `@main` users
 can keep their current source. See [CHANGELOG.md](CHANGELOG.md) for release and
 upgrade notes, and [RELEASING.md](RELEASING.md) for the publication process.
 
 A private repository works when the machine running BB has Git access. No public
 marketplace listing is required. BB installs dependencies, builds the plugin,
-and makes its skills available to agent sessions. Requires BB >=0.47 and Plugin
-SDK >=0.6.75.
+and makes its skills available to agent sessions. Requires BB >=0.49 and Plugin
+SDK >=0.6.132.
 
 For an existing permanent local checkout, run this from the repository root:
 
@@ -60,7 +60,7 @@ bb plugin update agent-harness
 Review and confirm the proposed update. BB follows the installed branch, builds
 and reloads a compatible version. Use `bb plugin source agent-harness` to check
 its resolved commit afterward. Git tags or exact commit installs are pinned;
-the same update command also works for Git release-range installs such as `@^0.2.0`.
+the same update command also works for Git release-range installs such as `@^0.4.0`.
 
 Updates keep the same plugin ID and BB-managed settings/storage. This release
 preserves Goals configuration, saved goal text, schedule identities and feature
@@ -181,9 +181,11 @@ for draft handling, agent access, and verification limits.
 
 ### Side chats panel
 
-Open **Side chats** in a thread's panel and choose **+ New chat**. Enter a question
-in the native composer. Each chat inherits the source conversation and keeps its
-first local user question as its list label. Reopen a question to continue it;
+Open **Side chats** in a thread's panel and choose **+ New chat**. It opens an
+**Unsent question** draft; nothing is created until you send it. Each chat inherits
+the source conversation and keeps its first local user question as its list label.
+Rows show BB's working spinner or unread dot, and **More actions** opens BB's native
+thread actions for that chat. Reopen a question to continue it;
 use **Send to main thread** on an assistant answer to queue only that answer back.
 Archive with **×** and use **Undo** within ten seconds.
 
@@ -196,6 +198,20 @@ If Brain Shortcut already supplies this custom panel, enabling Agent Harness add
 another panel until that existing registration is removed. This distribution does
 not disable or edit Brain Shortcut. See [plugin/README.md](plugin/README.md) for
 RPCs, ownership, and verification boundaries.
+
+### Message navigator
+
+Press **Cmd+Shift+U** (macOS) / **Ctrl+Shift+U** (Windows/Linux) in a thread, or run
+**Jump to One of My Messages…** from BB's command palette. A dialog lists the messages
+you sent in that thread, oldest first, with a **You're here** badge on the one you are
+reading. Messages from automations and other agent threads are left out. Type to
+filter, then press **Enter** to scroll the transcript to that message.
+
+Rebind or disable the shortcut in BB's keyboard settings. On Linux desktops where
+Ctrl+Shift+U starts Unicode input, choose another binding there. Jumping relies on BB's
+`#msg=<seq>` thread route and its `data-timeline-row-id` transcript rows. Neither is
+a public plugin API yet, so a BB update can break the jump while the list keeps
+working. Both are isolated in `plugin/message-navigator/transcript-dom.ts`.
 
 ## Optional skills-only import
 

@@ -1,0 +1,19 @@
+.ah-message-nav-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--background); opacity: .75; }
+.ah-message-nav-dialog { box-sizing: border-box; position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; width: min(672px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground); box-shadow: 0 12px 40px #0004; }
+.ah-message-nav-dialog:focus { outline: none; }
+.ah-message-nav-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 16px 8px; border-bottom: 1px solid var(--border); }
+.ah-message-nav-title { margin: 0; font-size: 14px; font-weight: 600; }
+.ah-message-nav-muted { margin: 0; font-size: 12px; color: var(--muted-foreground); }
+.ah-message-nav-filter { box-sizing: border-box; width: 100%; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--foreground); font: inherit; font-size: 14px; outline: none; }
+.ah-message-nav-filter::placeholder { color: var(--muted-foreground); }
+.ah-message-nav-list { max-height: 60vh; overflow-y: auto; padding: 4px 0; }
+.ah-message-nav-empty { padding: 24px 16px; font-size: 14px; }
+.ah-message-nav-error { margin: 0; color: var(--destructive); }
+.ah-message-nav-row { display: flex; align-items: flex-start; gap: 12px; margin: 0 4px; padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.ah-message-nav-row:hover { background: color-mix(in srgb, var(--muted) 60%, transparent); }
+.ah-message-nav-row[aria-selected=true] { background: var(--accent); color: var(--accent-foreground); }
+.ah-message-nav-index { flex: none; width: 28px; padding-top: 1px; text-align: right; font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted-foreground); }
+.ah-message-nav-text { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ah-message-nav-meta { display: flex; flex: none; align-items: center; gap: 8px; padding-top: 1px; font-size: 12px; color: var(--muted-foreground); }
+.ah-message-nav-here { padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); font-weight: 500; }
+.ah-message-nav-footer { padding: 6px 16px; border-top: 1px solid var(--border); }

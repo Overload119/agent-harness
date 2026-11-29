@@ -12,8 +12,11 @@
 .questions-open { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 4px 2px; border: 0; background: transparent; text-align: left; }
 .questions-label { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
 .questions-meta { display: flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; font-size: 11px; line-height: 1.4; color: var(--muted-foreground); }
+.questions-status { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
 .questions-panel .questions-archive { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); font-size: 17px; }
 .questions-archive:hover, .questions-archive:focus-visible { background: var(--secondary); color: var(--foreground); }
+.questions-panel .questions-actions { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); }
+.questions-actions:hover, .questions-actions:focus-visible, .questions-actions[data-state=open] { background: var(--secondary); color: var(--foreground); }
 .questions-tooltip { z-index: 100; max-width: min(480px, calc(100vw - 24px)); max-height: var(--radix-tooltip-content-available-height); overflow-y: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 4px 12px #0003; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; }
 .questions-more { flex: none; align-self: center; margin: 8px; }
 .questions-chat { flex: 1; min-height: 0; }

@@ -1,15 +1,19 @@
 import { expect, test, spyOn } from "bun:test";
 import { Window } from "happy-dom";
+import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { Question } from "./questions";
 
 const question = (threadId: string, text: string, createdAt: number): Question => ({
   threadId, question: text, createdAt, status: "idle", error: null,
+  menu: { projectId: "project", parentThreadId: null, parentNotifications: "auto", pinnedAt: null, sectionId: null, status: "active", environmentId: "env" },
 });
 
 test("Questions keeps native chats separate, guards repeated creation, preserves selection on failed refresh and ignores stale responses", async () => {
   const window = new Window();
   const globals = { window, document: window.document, navigator: window.navigator,
     HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node,
+    NodeFilter: window.NodeFilter, HTMLInputElement: window.HTMLInputElement,
     ResizeObserver: window.ResizeObserver,
     MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent,
     Event: window.Event, getComputedStyle: window.getComputedStyle.bind(window),
@@ -30,14 +34,25 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
     expect(registration.title).toBe("Side chats");
     let rows = [question("one", "Why does this fail?", 1), question("two", "Can we simplify it?", 2)];
     let failList = false;
-    let finishCreate: ((value: Question) => void) | undefined;
-    let calls = 0;
+    let finishCreate: (() => void) | undefined;
+    let sequence = 7;
+    const source = makeThreadResponse({ id: "main", projectId: "project", providerId: "codex", environmentId: "env" });
     const slot = renderSlot(registration, { threadId: "main" }, {
       rpc: {
         questions: () => { if (failList) throw new Error("Disconnected"); return { items: rows, nextOffset: null }; },
-        newQuestion: () => { calls++; return new Promise<Question>(resolve => { finishCreate = resolve; }); },
       },
-      sdk: { threads: { queuedMessages: { create: async () => ({}) } } },
+      sdk: { threads: {
+        get: async () => source, defaultExecutionOptions: async () => null,
+        events: { list: async () => [
+          { seq: sequence + 1, type: "turn/completed", scope: { kind: "turn", turnId: "root" } },
+          { seq: sequence, type: "turn/started", data: {}, scope: { kind: "turn", turnId: "root" } },
+        ] },
+        spawn: async () => {
+          await new Promise<void>(resolve => { finishCreate = resolve; });
+          return makeThreadResponse({ id: "three", createdAt: 3 });
+        },
+        queuedMessages: { create: async () => ({}) },
+      } },
     });
     const selected = () => window.document.querySelector('[data-testid="bb-thread-chat"]')?.getAttribute("data-thread-id");
     const button = (text: string) => [...window.document.querySelectorAll("button")].find(node =>
@@ -63,10 +78,24 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
       expect(window.document.querySelector('[role="alert"]')?.textContent).toContain("Disconnected");
       failList = false;
       await act(async () => { button("+ New chat").click(); button("+ New chat").click(); });
-      expect(calls).toBe(1);
-      expect(button("Starting…").disabled).toBe(true);
+      expect(slot.inspection.sdkCalls.filter(call => call.method === "threads.spawn" || call.method === "threads.fork")).toHaveLength(0);
+      expect(window.document.querySelectorAll('[aria-label="Discard unsent question"]')).toHaveLength(1);
+      sequence = 19; // The main thread advances before the first send.
+      const editor = window.document.querySelector("textarea")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(editor, "New question");
+        editor.dispatchEvent(new window.Event("input", { bubbles: true }));
+      });
+      const send = window.document.querySelector<HTMLButtonElement>('[data-testid="bb-new-thread-composer-submit"]')!;
+      await act(async () => { send.click(); send.click(); });
+      const attempts = slot.inspection.sdkCalls.filter(call => call.method === "threads.spawn");
+      expect(attempts).toHaveLength(1);
+      expect(attempts[0]!.args).toMatchObject([{
+        originKind: "fork", sourceThreadId: "main", lifecycleOwnerThreadId: "main", visibility: "hidden",
+        sourceSeqEnd: 7, input: [{ type: "text", text: "New question" }],
+      }]);
       rows = [...rows, question("three", "New question", 3)];
-      await act(async () => finishCreate!(rows[2]!));
+      await act(async () => finishCreate!());
       expect(selected()).toBe("three");
       await act(async () => button("Why does this fail?").click());
       expect(selected()).toBe("one");
@@ -90,6 +119,33 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
       expect(selected()).toBe("fresh");
       expect(window.document.body.textContent).not.toContain("Wrong question?");
     } finally { await act(async () => fresh.lifecycle.unmount()); }
+
+    // Rows draw bb's status glyph (spinner while working, dot when unread) instead of status text,
+    // and the open chat is marked read so its dot clears.
+    const live = (id: string, indicator: PluginSidebarThread["indicator"], isUnread: boolean) =>
+      ({ id, isHidden: true, isUnread, indicator }) as PluginSidebarThread;
+    const glyphSlot = renderSlot(registration, { threadId: "glyph-source" }, {
+      rpc: { questions: () => ({ items: [question("working", "Still going?", 1),
+        { ...question("done", "Finished?", 2), status: "active" }, question("fresh", "Not in live view?", 3)], nextOffset: null }) },
+      sidebarThreads: { status: "ready", threads: [live("working", "runtime", false), live("done", "unread-success", true)] },
+      sdk: { threads: { markRead: async () => ({}) } },
+    });
+    try {
+      await act(async () => {});
+      const glyph = (text: string) => button(text).querySelector("[data-thread-status-glyph]")?.getAttribute("data-thread-status-glyph");
+      expect(glyph("Still going?")).toBe("runtime");
+      expect(glyph("Finished?")).toBe("unread-success");
+      expect(glyph("Not in live view?")).toBeUndefined();
+      expect(window.document.body.textContent).not.toContain("active");
+      // Every chat gets bb's thread menu (with Copy link), even one missing from the sidebar's live list.
+      const actions = (text: string) => window.document.querySelector(`[aria-label="Actions for chat: ${text}"]`);
+      expect(actions("Still going?")).not.toBeNull();
+      expect(actions("Not in live view?")).not.toBeNull();
+      const markRead = () => glyphSlot.inspection.sdkCalls.filter(call => call.method === "threads.markRead").map(call => call.args[0]);
+      expect(markRead()).toEqual([]);
+      await act(async () => button("Finished?").click());
+      expect(markRead()).toEqual([{ threadId: "done" }]);
+    } finally { await act(async () => glyphSlot.lifecycle.unmount()); }
 
     const { toast } = await import("sonner");
     const success = spyOn(toast, "success").mockReturnValue(1);

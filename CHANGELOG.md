@@ -3,6 +3,52 @@
 User-visible changes and upgrade notes for tagged releases. Commits on `main`
 can include unreleased work; pushing a commit does not automatically make a release.
 
+## [0.4.0](https://github.com/Overload119/agent-harness/releases/tag/v0.4.0) — 2026-11-29
+
+### Added
+
+- Message navigator: press Cmd+Shift+U (Ctrl+Shift+U on Windows/Linux) in a
+  thread, or run **Jump to One of My Messages…** from the command palette, to list
+  the messages you sent there. Filter them and press Enter to scroll the transcript
+  to one. Messages from automations and other agent threads are left out. The
+  shortcut can be rebound or disabled in BB's keyboard settings.
+- Side chats rows show BB's own status glyph (working spinner, unread dot) and a
+  **More actions** menu with BB's native thread actions. Opening a chat while the
+  panel is visible marks it read.
+- `explain-inline` now plans explanations from the bottom up: smallest piece first,
+  one idea at a time, the whole system last, and one real example throughout.
+- `premortem` output starts with a failure table that scores severity, likelihood,
+  and detection difficulty in separate columns, numbered to match the entries below.
+
+### Changed
+
+- **New chat** in Side chats opens an **Unsent question** draft. The hidden fork is
+  created only when you send, in one request with the question, attachments and the
+  composer's execution settings. A rejected send keeps the draft for retry. The
+  `newQuestion` RPC still creates an idle fork for agents and other callers.
+- `adhd` and the standing instructions put the tl;dr first, followed by a horizontal
+  rule and the full message, instead of appending it at the end.
+- Raise the Plugin SDK pin to 0.6.132 and align the type-only declarations of the
+  packages BB provides at runtime.
+
+### Upgrade
+
+- Requires BB >=0.49 and Plugin SDK >=0.6.132 (previously BB >=0.47). Update BB first.
+- Existing `@main` installs: run `bb plugin update agent-harness`. The plugin ID,
+  settings and storage formats are unchanged. No setup rerun is required.
+- `@^0.2.0` and `@^0.3.0` ranges do not include this minor release. To follow 0.4.x,
+  switch the source to `@^0.4.0` or `@main`.
+- If another plugin already binds Cmd+Shift+U or provides its own message navigator,
+  rebind or disable one of them in BB's keyboard settings.
+
+### Verification
+
+All 83 tests, plugin typechecking, `bb plugin types --check .` (now current with host
+0.6.132), the plugin build and an isolated production-only build passed. The message
+navigator test covers listing, filtering and closing on Enter, and checks the jump
+helper separately, because the test DOM does not run Radix's focus-return callback
+that triggers the jump. No live plugin activation was performed.
+
 ## [0.3.0](https://github.com/Overload119/agent-harness/releases/tag/v0.3.0) — 2026-11-15
 
 ### Added

@@ -24,6 +24,28 @@ large encoded payload into the conversation or regenerate it. Extract the templa
 from this file byte-for-byte with the recipe below. This skill's one-file packaging
 keeps the renderer available when only SKILL.md is copied to another machine.
 
+## Plan the explanation from the bottom up
+
+Aim for this result: the reader reads the explanation once and thinks "wow, I really get it
+this time." Apply these rules to the reply text and to every caption, step, and tour stop.
+
+- Start with the smallest piece. Find the one basic thing that everything else rests on, such
+  as one record, one request, or one function call. Explain that first.
+- Add one idea at a time. Each new idea builds only on ideas the reader has already seen. Do
+  not use a name, term, or part before the explanation has introduced it.
+- Show the whole system last. A full diagram or code map comes after the reader knows each part
+  in it, not as the opening picture. With several pages, the first shows one basic part, the
+  middle ones add parts, and the last shows how they all fit.
+- Write in plain, simple English. Use short sentences with a clear subject and verb. Say what a
+  thing does in everyday words before you give its technical name.
+- Follow one real example. Pick real values from the source, such as one real user, request,
+  or row, and trace that same example through every step.
+- Say why each step happens, not only what happens. A reader who knows the reason can predict
+  the next step.
+- Keep the main path clear. Put edge cases after it, or leave them out.
+- Before you send, read it as a newcomer would. Rewrite any sentence that needs a second read
+  or uses a word that the explanation has not explained yet.
+
 ## Choose components
 
 Start from the reader's question. Each component answers one kind of question.

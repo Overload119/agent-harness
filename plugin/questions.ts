@@ -1,8 +1,22 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
+// The fields bb's thread menu needs. Hidden side chats are not in the
+// sidebar's live list, so the row cannot borrow them from there.
+const menuThreadSchema = z.object({
+  projectId: z.string(),
+  parentThreadId: z.string().nullable(),
+  parentNotifications: z.string(),
+  pinnedAt: z.number().nullable(),
+  sectionId: z.string().nullable(),
+  status: z.string(),
+  environmentId: z.string().nullable(),
+}).strict();
+export type MenuThread = z.infer<typeof menuThreadSchema>;
+
 export const questionSchema = z.object({
   threadId: z.string(),
+  menu: menuThreadSchema,
   question: z.string().nullable(),
   createdAt: z.number(),
   status: z.string(),
@@ -37,6 +51,11 @@ type QuestionSdk = Pick<BbPluginApi["sdk"], "threads">;
 type Thread = Awaited<ReturnType<QuestionSdk["threads"]["get"]>>;
 type Input = Parameters<QuestionSdk["threads"]["send"]>[0]["input"];
 const PAGE_SIZE = 20;
+
+export const menuThread = (thread: Pick<Thread, "projectId" | "parentThreadId" | "parentNotifications" | "pinnedAt" | "sectionId" | "status" | "environmentId">): MenuThread => ({
+  projectId: thread.projectId, parentThreadId: thread.parentThreadId, parentNotifications: thread.parentNotifications,
+  pinnedAt: thread.pinnedAt, sectionId: thread.sectionId, status: thread.status, environmentId: thread.environmentId,
+});
 
 export function questionText(input: Input): string | null {
   const visible = input.filter(part => part.visibility !== "agent-only");
@@ -101,7 +120,7 @@ export async function listQuestions(sdk: QuestionSdk, sourceThreadId: string, of
     let error: string | null = null;
     try { question = await firstQuestion(sdk, thread.id); }
     catch { error = "Could not load this question."; }
-    return { threadId: thread.id, question, createdAt: thread.createdAt, status: thread.runtime.displayStatus, error };
+    return { threadId: thread.id, menu: menuThread(thread), question, createdAt: thread.createdAt, status: thread.runtime.displayStatus, error };
   }));
   return { items, nextOffset: threads.length > PAGE_SIZE ? offset + PAGE_SIZE : null };
 }
@@ -112,5 +131,5 @@ export async function newQuestion(sdk: QuestionSdk, sourceThreadId: string): Pro
     throw new Error("Restore this thread and its workspace before starting a question.");
   }
   const thread = await sdk.threads.fork({ sourceThreadId, lifecycleOwnerThreadId: sourceThreadId, visibility: "hidden", title: "New chat" });
-  return { threadId: thread.id, question: null, createdAt: thread.createdAt, status: thread.runtime.displayStatus, error: null };
+  return { threadId: thread.id, menu: menuThread(thread), question: null, createdAt: thread.createdAt, status: thread.runtime.displayStatus, error: null };
 }

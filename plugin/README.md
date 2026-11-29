@@ -6,19 +6,29 @@ repository root; there is no separately installed Side chats package.
 ## Files and behavior
 
 - `../app.tsx` registers one fixed **Side chats** panel per thread.
-- `questions-view.tsx` keeps the question list, selection, refreshes, archive/undo,
-  and native `ThreadChat` UI. It queues a selected assistant answer to the exact
-  source through BB's native queue API.
+- `questions-view.tsx` keeps the question list, unsent drafts, selection, refreshes,
+  archive/undo, each chat's thread actions menu, and native `ThreadChat` UI. It queues
+  a selected assistant answer to the exact source through BB's native queue API.
+- `question-draft.ts` records a draft's fork point and creates the hidden fork with
+  the first message when the user sends it.
 - `questions.ts` defines and implements the four source-scoped RPC methods.
 - `../server.ts` registers those methods and the optional standing-instruction
   contribution. `../instructions/AGENTS.md` is the instruction source.
 
-New chats are idle hidden forks with the source's conversation context. The native
-composer sends the question. Labels use the first local user question, not
+**New chat** opens an **Unsent question** draft at the source's latest completed
+turn. Nothing is created until **Send**: one request then creates the hidden fork
+with the question, attachments and the native composer's execution settings. A
+rejected send keeps the draft for retry. BB's composer stores the draft text; the
+panel keeps each draft's fork point across reloads in the same window. The `newQuestion`
+RPC still creates an idle fork for agents and other callers. Labels use the first local user question, not
 inherited history, an agent-only seed, a generated title, or a later follow-up.
 The list refreshes every five seconds while mounted and on window focus. It pages
 through **Show more**, retains current state on failures, and discards responses
-from a previous source. Create and archive operations guard repeated clicks.
+from a previous source. Send and archive operations guard repeated clicks.
+
+Each row shows BB's own status glyph (a spinner while working, a dot when finished
+but unread) and a **More actions** menu with BB's native thread actions. Opening a
+chat while the panel is visible marks it read.
 
 **Send to main thread** queues only the selected assistant answer's text. It does
 not forward all answers automatically. Archival preserves history; the toast offers

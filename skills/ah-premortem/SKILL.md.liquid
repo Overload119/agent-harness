@@ -72,9 +72,12 @@ know it is happening, how we recover, and whether to send more code.
 Rank failures by likelihood times damage. Report at most 7, including zero when none survive. Do not pad the list;
 say how many candidates were tested and how many survived.
 
+Score each failure 1 to 5 for severity, likelihood, and difficulty of
+detection. These scores go in the failure table (see Output), not in the
+entry.
+
 For each failure:
 
-- **Scores:** severity, likelihood, and difficulty of detection, each 1 to 5.
 - **Mechanism:** verified lines (or the supplied prose) and trigger conditions.
 - **Measured** or **Evidence:** what the verification showed. Say plainly when
   a part is traced in code but not reproduced.
@@ -90,8 +93,25 @@ For each failure:
 
 ## Output
 
-Lead with the verdict and its one-sentence reason. Then use these sections,
-omitting empty ones:
+Lead with the verdict and its one-sentence reason. When at least one failure
+survives, show the failure table before any explanation, so the reader can
+assess every failure at a glance:
+
+| # | Issue | Severity | Likelihood | Detection difficulty | Section |
+| --- | --- | --- | --- | --- | --- |
+| 1 | One plain-language line for the failure | 1-5 | 1-5 | 1-5 | Fix before merge |
+
+- Put one row per surviving failure, ranked as above. Keep the Issue cell to
+  one short line with no `file:line` detail.
+- Severity, likelihood, and detection difficulty are separate columns. Never
+  combine them into one cell or one score.
+- The Section column names where the entry appears below: "Fix before merge"
+  or "Accept and watch".
+
+Below the table, number each entry with the same number as its table row, and
+explain there how the failure happens (mechanism, evidence, signal, recovery,
+code change, limit). Do not repeat the scores in the entry. Use these
+sections, omitting empty ones:
 
 1. **Fix before merge:** failures whose code change should ship now.
 2. **Accept and watch:** failures to monitor, with the trigger that would
