@@ -12,8 +12,10 @@ import { PLUGIN_SKILLS } from "./src/plugin/skills";
 import { createReplyHandlers, spoilerMethods } from "./plugin/spoiler/reply";
 import { spoilerCheckCommand } from "./plugin/spoiler/check";
 import { readStoragePage } from "./plugin/pages/storage";
+import { searchMethods } from "./plugin/thread-search/contract";
+import { createThreadSearch } from "./plugin/thread-search/service";
 
-export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods });
+export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...searchMethods });
 
 export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutomation = runAutomation) {
   const settings = bb.settings.define({
@@ -30,7 +32,8 @@ export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutom
   const goals = createGoalsService(bb, automation, { get: () => settings.get(), set: value => settings.experimental_set(value) });
   await goals.initialize();
   const replies = createReplyHandlers(bb);
-  registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies) });
+  const threadSearch = createThreadSearch(bb);
+  registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies), ...threadSearch.cli });
   // Parent context names a thread's place in the tree. It is a fact about the thread, not a preference, so the
   // standingInstructions setting does not turn it off. It uses configure because only that context has the fork origin.
   registerParentContext(bb, PLUGIN_SKILLS);
@@ -59,7 +62,9 @@ export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutom
     restoreQuestion: ({ sourceThreadId, threadId }) => setQuestionArchived(bb.sdk, sourceThreadId, threadId, false),
     threadStoragePage: ({ threadId, file }) => readStoragePage(bb.sdk, threadId, file),
     ...replies,
+    ...threadSearch.handlers,
   });
+  threadSearch.start();
 }
 
 export default async function agentHarness(bb: BbPluginApi) { await registerAgentHarness(bb); }

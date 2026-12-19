@@ -91,7 +91,7 @@ async function firstQuestion(sdk: QuestionSdk, threadId: string): Promise<string
   return null;
 }
 
-function isSideChat(thread: Pick<Thread, "sourceThreadId" | "originKind" | "originPluginId" | "visibility" | "deletedAt">, sourceThreadId: string) {
+export function isSideChat(thread: Pick<Thread, "sourceThreadId" | "originKind" | "originPluginId" | "visibility" | "deletedAt">, sourceThreadId: string) {
   return thread.sourceThreadId === sourceThreadId && thread.originKind === "fork" &&
     ["agent-harness", "side-chats", "side-chat", "brain-shortcut"].includes(thread.originPluginId ?? "") &&
     thread.visibility === "hidden" && thread.deletedAt === null;

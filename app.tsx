@@ -12,6 +12,8 @@ import { NewChildThreadHandler } from "./plugin/new-child-thread-view";
 import "./plugin/new-child-thread.css";
 import { MessageNavigator, requestMessageNavigator } from "./plugin/message-navigator/navigator-view";
 import "./plugin/message-navigator/navigator.css";
+import { requestThreadSearch, ThreadSearchOverlay } from "./plugin/thread-search/search-view";
+import "./plugin/thread-search/search.css";
 
 export default definePluginApp((app) => {
   app.composer.experimental_registerCommand({
@@ -39,6 +41,13 @@ export default definePluginApp((app) => {
     run: ({ threadId, projectId }) => { if (threadId) requestMessageNavigator({ threadId, projectId }); },
   });
   app.slots.experimental_appOverlay({ id: "message-navigator", component: MessageNavigator });
+  app.commands.register({
+    id: "thread-search", title: "Search Threads…",
+    // Cmd+Shift+K ("find"); the message navigator above is Cmd+Shift+U. Both can be rebound in BB settings.
+    defaultShortcut: { key: "k", mod: true, shift: true },
+    run: () => { requestThreadSearch(); },
+  });
+  app.slots.experimental_appOverlay({ id: "thread-search", component: ThreadSearchOverlay });
   app.slots.experimental_tab({
     ...SIDE_CHATS_TAB, title: "Side chats", icon: "SideChat", component: QuestionsPanel, layout: "flush",
     useVisible: () => useSettings().values?.sideChats !== false,
