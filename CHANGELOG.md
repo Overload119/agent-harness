@@ -7,6 +7,25 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ### Added
 
+- Goals page in BB's navigation rail. Each goal has a stable ID (`g1`, `g2`, …)
+  and an owner: a thread titled `PM: …` or `PM Lead: …`, or Unowned. Each owner's
+  list has its own revision; the owning PM writes a status (`on-track`, `at-risk`,
+  `done`) and a note. New `bb agent-harness goals get|set|assign|status` and the
+  `goals-changed` realtime event. Threads in a PM's family get its goals in their
+  instructions. New `--goal` request suffix records a request as a goal.
+- Decisions tab: decisions and product reviews that wait on the user, recorded
+  with `bb agent-harness decisions add|list|show|decide|withdraw|brief|mock|review|goal|link`.
+  Cards carry briefs with explain-inline pages, mock tabs, earlier answers, a goal
+  pill and a side chat; open items sort blocking, main goal, lower goal, no goal,
+  then oldest. Decision IDs in chat open their card; Cmd+Enter sends; drafts are
+  kept per item; items archive with their asking thread. Product reviews need a
+  link, where it lives, numbered steps, what changed/why/what is asked, and a
+  screenshot or recording as proof; answers are **Looks good** and **Needs
+  changes**, and **Dismiss** has an Undo. New `decisions` skill. A setting turns
+  the tab and the chat links off.
+- Hierarchy view in the Decisions tab: who reports to whom with direct, total and
+  working counts, and a graph of the last 7 days of messages between You, threads
+  and scripts. Side chats shows the child threads of the current thread.
 - Spoiler blocks: a `spoiler` fenced block in an assistant message shows as a
   **Show answer** button, and its content enters the page only after the click.
   It can hold Markdown, code, and an `explain-inline` page from the thread's
@@ -28,6 +47,10 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ### Changed
 
+- Goals setup is now **Brief sources** (BB projects, GitLab, Slack, guidance),
+  set with `bb agent-harness setup --sources`. The `weekly-goals-brief` skill runs
+  only on request and writes one section per owning PM, then Unowned.
+- `restate` records its closing question with `bb agent-harness decisions add`.
 - The **Side chats** heading has a caret that closes only the list; the open chat
   or draft keeps the space. The choice applies to every thread. The heading shows
   the number of chats once all are loaded, and the number of unsent drafts. **New
@@ -45,8 +68,22 @@ can include unreleased work; pushing a commit does not automatically make a rele
 - The plugin now registers `bb.agents.configure` and selects all of its skills by
   name from the generated `src/plugin/skills.ts`.
 
+### Removed
+
+- Weeks, the dedicated Goals thread, the timezone, scheduled briefs and the Goals
+  automation; the per-thread Goals tab; the old `goals set` flags; the
+  `cron-parser` dependency.
+
 ### Upgrade
 
+- Saved week-based goal text moves once into Unowned goals (IDs `g1`, …), and the
+  old evidence sources become Brief sources. The old "Agent Harness goals"
+  automation is not changed: its ID is written to the plugin log; delete it in
+  BB's Automations.
+- Decisions, pages and proof are new storage (KV `decision:` keys and SQLite
+  tables). The message flow job reads message events every 5 minutes into KV
+  `message-flow:state` and `message-flow:snapshot`; scripts whose messages start
+  with an `ALL_CAPS:` or `[tag]` marker show as scripts.
 - No new BB minimum: still BB >=0.49 and Plugin SDK >=0.6.132. Spoiler blocks
   use BB's experimental code-fence renderer, which a BB update can change.
 - Run `bb plugin update agent-harness`. Settings and storage are unchanged; marks

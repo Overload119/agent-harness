@@ -1,7 +1,7 @@
 ## Bring your agent workflow to another project
 
-Agent Harness bundles reusable skills, request shortcuts, a child-thread composer, a Side chats panel, a message navigator, and spoiler blocks
-in one BB plugin. Install it once to make those capabilities available across
+Agent Harness bundles reusable skills, request shortcuts, a child-thread composer, a Side chats panel, a message navigator, spoiler blocks,
+goals, and a Decisions tab in one BB plugin. Install it once to make those capabilities available across
 projects. No organization-specific services or external accounts are required by the plugin itself.
 
 Use one executable plan, explain changes through concrete user scenarios, preserve
@@ -33,10 +33,17 @@ the transcript back to one.
 The repository also exports portable skill files for other agents through the
 skills CLI. That import supplies guidance; BB provides the panel and thread APIs.
 
-## Optional Goals workflow
+## Goals and decisions
 
-Configure a dedicated Goals thread through the setup screen or `bb agent-harness setup`.
-Choose a timezone, evidence sources and optional BB automation schedule. Saves protect
-against stale edits and week changes. Briefs use the configured sources and preserve
-user-confirmed completion. Installation creates no goals or schedules. GitLab and
-Slack evidence require existing agent access; no personal data or credentials ship.
+Keep your goals on the Goals page, each owned by a `PM:` or `PM Lead:` thread or
+Unowned, with stable IDs and a status the PM reports. There are no weeks and no
+schedule; ask any thread for a goals brief when you want one. Threads under a PM
+see its goals in their instructions.
+
+Agents put the choices only you can make, and the finished UI work you should
+try, in the Decisions tab instead of chat. Each card can carry a brief with
+pictures, mock tabs of the screen in question, and proof of a walked review.
+Your answer goes back to the asking thread. Items sort by blocking and by goal,
+decision IDs in chat open their card, and a Hierarchy view shows who reports to
+whom and who messaged whom over the last 7 days. GitLab and Slack evidence for
+briefs require existing agent access; no personal data or credentials ship.

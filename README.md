@@ -1,7 +1,7 @@
 # Agent Harness
 
-Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, spoiler blocks, and optional weekly
-goals with scheduled briefs, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
+Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, spoiler blocks, goals owned
+by PM threads, and a Decisions tab with product reviews and a Hierarchy view, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
 installing its skills or preferences into this checkout.
 
 ## Install
@@ -63,8 +63,9 @@ its resolved commit afterward. Git tags or exact commit installs are pinned;
 the same update command also works for Git release-range installs such as `@^0.4.0`.
 
 Updates keep the same plugin ID and BB-managed settings/storage. This release
-preserves Goals configuration, saved goal text, schedule identities and feature
-preferences. It does not rerun setup or change the existing automation. New
+moves saved week-based goal text into Unowned goals, keeps the evidence sources
+and feature preferences, and logs the ID of an old Goals automation for you to
+delete; it does not change that automation. New
 child-composer preferences start with defaults until the first successful child
 creation; preferences from a separate plugin are not imported. Start a new agent
 session if it still lists old skills.
@@ -83,19 +84,24 @@ Run this inside a BB thread to open the setup form:
 bb agent-harness setup
 ```
 
-The same form is available in **Settings → Agent Harness → Setup**. From an
-ordinary terminal, pass `--thread <id>` or use settings. Choose features, a Goals
-destination, timezone, evidence sources, and an optional schedule. Review the
-summary, then apply. Installation itself creates no Goals thread or automation.
+The same form is available in **Settings → Agent Harness → Brief sources**. From an
+ordinary terminal, pass `--thread <id>` or use settings. Choose where an on-request
+goals brief may look for evidence: BB projects, GitLab repositories, Slack channels,
+and guidance. Review the summary, then apply. Installation creates no threads and
+no automations.
 
-The optional Goals pane saves exact goal text with revision/week/timezone checks.
-Scheduled briefs use BB Automations and the generalized `weekly-goals-brief`
-skill. Re-running setup updates its owned schedule and preserves goals. External
-GitLab/Slack access is checked by the first brief through existing agent tools;
-setup does not copy credentials or existing personal goal data.
+Goals live on the **Goals** page in BB's navigation rail. Each goal has a stable
+ID (`g1`, `g2`, …) and an owner: a thread titled `PM: …` or `PM Lead: …`, or
+Unowned. There are no weeks and no schedule; a brief runs only when you ask for
+one. A PM reports progress with `bb agent-harness goals status`, and the `--goal`
+request suffix adds a request to the right list. External GitLab/Slack access is
+checked by a brief through existing agent tools; setup copies no credentials and
+imports no personal goal data. See [Goals and brief sources](plugin/goals/README.md).
 
-See [Goals setup and recovery](plugin/goals/README.md) for manual-only mode,
-CLI JSON configuration, calendar behavior, and incomplete-operation recovery.
+The **Decisions** tab lists the choices and finished UI work that wait on you,
+sorted by blocking and by goal. Agents record them with
+`bb agent-harness decisions add`; your answer goes back to the asking thread. See
+[Decisions, product reviews and the Hierarchy view](plugin/decisions/README.md).
 
 ## What it includes
 
@@ -116,7 +122,8 @@ CLI JSON configuration, calendar behavior, and incomplete-operation recovery.
 | `thread-routing` | Handle child/sibling relationships, execution settings, and notification modes. |
 | `completion-focus` | Return focus to the captured origin for `--notify`. |
 | `sync-harness` | Manually generalize personal harness improvements with install checks and resumable review checkpoints. |
-| `weekly-goals-brief` | Assess configured goals from scoped evidence and save explicit user updates. |
+| `weekly-goals-brief` | On request, assess goals per owning PM from scoped evidence, or make an explicit goal change. |
+| `decisions` | Record, read and answer decisions and product reviews that wait on the user, with briefs and mocks. |
 | `side-chats` | Use the panel for context-preserving questions and selected-answer handoffs. |
 | `spoiler` | Hide an answer behind a **Show answer** button and collect "Got it" / "Missed" marks. BB plugin only; not in the skills-only export. |
 
