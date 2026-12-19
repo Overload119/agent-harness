@@ -7,6 +7,17 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ### Added
 
+- Thread search: press Cmd+Shift+K (Ctrl+Shift+K on Windows/Linux), or run
+  **Search Threads…**, to find a thread by words from its title, first prompt, or a
+  side chat question, in the last 30 days (archived threads on request). Ranking
+  runs locally: BM25 with a fuzzy layer for typos and half-typed words. Before you
+  type, the dialog lists the threads you last messaged. A side chat result opens in
+  its parent's Side chats tab. Agents can use `bb agent-harness search`, `search
+  status` and `search reindex`.
+- Optional rerank of the top 10 search results by a local Ollama model, off by
+  default. Settings: on/off, Ollama base URL (`http://localhost:11434`), and model
+  (`d3:4b`). When Ollama does not answer within 3 seconds, the BM25 order stays and
+  the dialog says why.
 - Spoiler blocks: a `spoiler` fenced block in an assistant message shows as a
   **Show answer** button, and its content enters the page only after the click.
   It can hold Markdown, code, and an `explain-inline` page from the thread's
