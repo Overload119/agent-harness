@@ -32,8 +32,8 @@ test("only a message that a person or an agent chose to send has a sender", () =
   // A script or an automation with no sending thread.
   expect(sender({ initiator: "agent", senderThreadId: null })).toBeNull();
   // Programs that BB records as the user: an automation, and scripts that start with a marker.
-  expect(sender({ originPluginId: "automations", input: text("[bb automation due:auto_m1fxr28xqa4]\n\nNightly check") })).toBeNull();
-  expect(sender({ input: text("[bb automation due:auto_txw2rcsqkyo]\n\nRun a read-only dry-run review") })).toBeNull();
+  expect(sender({ originPluginId: "automations", input: text("[bb automation due:auto_nightly01]\n\nNightly check") })).toBeNull();
+  expect(sender({ input: text("[bb automation due:auto_review01]\n\nRun a read-only dry-run review") })).toBeNull();
   expect(sender({ input: text("NIGHTLY_REPORT:b92ddd3d-86eb\nDRY RUN") })).toBeNull();
   expect(sender({ input: text("[deploy watch] the release finished") })).toBeNull();
   // Another plugin that sends for itself is a program.

@@ -285,7 +285,7 @@ test("a brief shows its explain-inline page inside the decision, between the Mar
 
 test("Product Review lists finished work with its link, where it lives and its steps, apart from the decisions", async () => {
   await withDom(async ({ window, act, waitFor, fireEvent, renderSlot, app }) => {
-    let list = [...sample(), decision("dec_intros", "coder", "Related accounts panel on the customer profile", {
+    let list = [...sample(), decision("dec_related", "coder", "Related accounts panel on the customer profile", {
       review: { url: "https://staging.example.com/customers/123", where: "remote-box, signed in as the test admin", proof: null,
         steps: ["Open a customer profile and click Related accounts; the panel lists three accounts.", "Click Hide on the first account; the row disappears."] } })];
     const writes: unknown[] = [];
@@ -300,16 +300,16 @@ test("Product Review lists finished work with its link, where it lives and its s
           return list.find(item => item.id === input.id)!;
         },
       },
-      sidebarThreads: { status: "ready", threads }, experimental_fixedTabTarget: { tabId: "decisions", target: { decisionId: "dec_intros" } },
+      sidebarThreads: { status: "ready", threads }, experimental_fixedTabTarget: { tabId: "decisions", target: { decisionId: "dec_related" } },
     });
     const cards = () => [...window.document.querySelectorAll(".decision-card")].map(card => card.getAttribute("data-decision-id"));
     const views = () => [...window.document.querySelectorAll(".decisions-view button")].map(item => [item.textContent, item.getAttribute("aria-pressed")]);
     try {
       await act(async () => {});
       // A sidebar click on a review lands in Product Review; the review is not among the decisions.
-      await waitFor(() => expect(cards()).toEqual(["dec_intros"]));
+      await waitFor(() => expect(cards()).toEqual(["dec_related"]));
       expect(views()).toEqual([["Decisions 3", "false"], ["Product Review 1", "true"], ["Hierarchy", "false"]]);
-      const card = window.document.querySelector('[data-decision-id="dec_intros"]')!;
+      const card = window.document.querySelector('[data-decision-id="dec_related"]')!;
       expect(card.hasAttribute("data-focused")).toBe(true);
       // Reading order: what was built, the link, where it lives, the steps, the thread; then the answers.
       expect([...card.children].map(child => child.className)).toEqual(["decision-copy", "decision-question", "review-reason", "review-link", "review-where", "review-steps", "review-proof", "decision-meta", "review-feedback", "decision-actions"]);
@@ -335,7 +335,7 @@ test("Product Review lists finished work with its link, where it lives and its s
       await act(async () => { fireEvent.change(card.querySelector("textarea")!, { target: { value: " The count does not update. " } }); });
       expect(changes.disabled).toBe(false);
       await act(async () => changes.click());
-      expect(writes).toEqual([["decide", { id: "dec_intros", answer: "Needs changes\n\nFeedback: The count does not update.", decidedBy: "user", notify: true }]]);
+      expect(writes).toEqual([["decide", { id: "dec_related", answer: "Needs changes\n\nFeedback: The count does not update.", decidedBy: "user", notify: true }]]);
       await slot.behavior.experimental_invalidateRpc(["decisions"]);
       await waitFor(() => expect(window.document.querySelector(".decisions-empty")?.textContent).toBe("No open reviews."));
       expect(window.document.querySelector(".decisions-decided-toggle")?.textContent).toBe("Reviewed 1");
@@ -381,7 +381,7 @@ test("a review says what changed, why and what is asked above the link, folds it
           videos: [{ id: "clip-1", name: "v1.mp4", mimeType: "video/mp4", sizeBytes: 900, label: "Old page", stepAt: [1.5, 7.5] },
             { id: "clip-2", name: "v2.mp4", mimeType: "video/mp4", sizeBytes: 900, label: "New page", stepAt: [1.5, 6.9] }] } } }),
       // One recording, without step times.
-      decision("dec_one", "coder", "Sources card", { review: { url: "https://x.example/intros", where: "staging", steps: [steps[0]], change: null, why: null, ask: null,
+      decision("dec_one", "coder", "Sources card", { review: { url: "https://x.example/related", where: "staging", steps: [steps[0]], change: null, why: null, ask: null,
         proof: { checkedAt: Date.now(), checkedBy: { threadId: "coder", title: "Coder" }, note: null, screenshots: [], links: [],
           videos: [{ id: "clip-3", name: "walk.webm", mimeType: "video/webm", sizeBytes: 900, label: "Sources card", stepAt: [] }] } } })];
     const slot = renderSlot(app.tabs.find(tab => tab.id === "decisions")!, { threadId: "search", environment: null }, {
@@ -445,8 +445,8 @@ test("a review says what changed, why and what is asked above the link, folds it
 test("a review shows who checked it, keeps the proof behind a click, and sends pasted screenshots with the feedback", async () => {
   await withDom(async ({ window, act, waitFor, fireEvent, renderSlot, app }) => {
     const checkedAt = new Date(); checkedAt.setHours(12, 1, 0, 0);
-    let list = [decision("dec_sources", "coder", "Sources card on Related accounts", { review: { url: "https://x.example/intros", where: "staging, signed in as the test admin",
-      steps: ["Open Related accounts and click Sources; the card lists Gmail and Calendar."],
+    let list = [decision("dec_sources", "coder", "Sources card on Related accounts", { review: { url: "https://x.example/related", where: "staging, signed in as the test admin",
+      steps: ["Open Related accounts and click Sources; the card lists Email and Calendar."],
       proof: { checkedAt: checkedAt.getTime(), checkedBy: { threadId: "coder", title: "Coder: Related accounts (sources card)" }, note: "Walked the step as the test admin",
         screenshots: [{ id: "file-1", name: "sources.png", mimeType: "image/png", sizeBytes: 72 },
           { id: "file-2", name: "empty.png", mimeType: "image/png", sizeBytes: 72 }] } } }),
@@ -518,7 +518,7 @@ test("a review shows who checked it, keeps the proof behind a click, and sends p
 test("the copy button on a card copies the decision ID and nothing else", async () => {
   await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
     const review = { url: "https://x.example/page", where: "staging", steps: ["Open the page and click Save; a toast says Saved."], proof: null };
-    const list = [decision("dec_5c183d7f", "search", "Which index should we keep?", { brief: "Keep v2.", briefAt: Date.now() }), decision("dec_0a1b2c3d", "coder", "New settings page", { review }),
+    const list = [decision("dec_7c1e5a92", "search", "Which index should we keep?", { brief: "Keep v2.", briefAt: Date.now() }), decision("dec_0a1b2c3d", "coder", "New settings page", { review }),
       decision("dec_99999999", "search", "Old question", { status: "decided", answer: "Yes", decidedAt: Date.now() })];
     let allow = true;
     const slot = renderSlot(app.tabs.find(tab => tab.id === "decisions")!, { threadId: "search", environment: null }, {
@@ -529,20 +529,20 @@ test("the copy button on a card copies the decision ID and nothing else", async 
     try {
       await act(async () => {});
       await waitFor(() => expect(window.document.querySelector(".decision-card")).not.toBeNull());
-      const card = window.document.querySelector('[data-decision-id="dec_5c183d7f"]')!;
+      const card = window.document.querySelector('[data-decision-id="dec_7c1e5a92"]')!;
       // The button is the card's first child, drawn in the top right corner, so nothing below it moves.
       const copy = card.querySelector<HTMLButtonElement>(".decision-copy")!;
       expect(card.firstElementChild).toBe(copy);
-      expect([copy.getAttribute("title"), copy.getAttribute("aria-label"), copy.textContent]).toEqual(["Copy decision ID", "Copy decision ID dec_5c183d7f", ""]);
+      expect([copy.getAttribute("title"), copy.getAttribute("aria-label"), copy.textContent]).toEqual(["Copy decision ID", "Copy decision ID dec_7c1e5a92", ""]);
       await act(async () => copy.click());
-      expect(writes()).toEqual(["dec_5c183d7f"]);
+      expect(writes()).toEqual(["dec_7c1e5a92"]);
       // A short "Copied" state, in a status element that takes no space in the card.
-      expect([copy.hasAttribute("data-copied"), copy.getAttribute("title"), copy.querySelector('[role="status"]')?.textContent]).toEqual([true, "Copied dec_5c183d7f", "Copied"]);
+      expect([copy.hasAttribute("data-copied"), copy.getAttribute("title"), copy.querySelector('[role="status"]')?.textContent]).toEqual([true, "Copied dec_7c1e5a92", "Copied"]);
       // The decision's own page has the same button.
       await act(async () => card.querySelector<HTMLButtonElement>(".decision-read-brief")!.click());
       const page = window.document.querySelector("[data-decision-page] .decision-copy") as unknown as HTMLButtonElement;
       await act(async () => page.click());
-      expect(writes()).toEqual(["dec_5c183d7f", "dec_5c183d7f"]);
+      expect(writes()).toEqual(["dec_7c1e5a92", "dec_7c1e5a92"]);
       await act(async () => window.document.querySelector<HTMLButtonElement>(".decisions-back")!.click());
       // A decided item in the log can be copied too.
       await act(async () => window.document.querySelector<HTMLButtonElement>(".decisions-decided-toggle")!.click());
@@ -709,8 +709,8 @@ test("the answer and feedback boxes have no length limit, and a refused send sho
   await withDom(async ({ window, act, waitFor, fireEvent, renderSlot, app }) => {
     const long = "word ".repeat(10_000).trim();
     const refusal = "The answer is too long to store: it is 300,000 characters. Nothing was sent.";
-    const list = [decision("dec_index", "search", "Which index should we keep?"), decision("dec_intros", "coder", "Related accounts panel", {
-      review: { url: "https://x.example/intros", where: "staging", proof: null, steps: ["Open Related accounts; the panel lists three accounts."] } })];
+    const list = [decision("dec_index", "search", "Which index should we keep?"), decision("dec_related", "coder", "Related accounts panel", {
+      review: { url: "https://x.example/related", where: "staging", proof: null, steps: ["Open Related accounts; the panel lists three accounts."] } })];
     const writes: { id: string; answer: string }[] = [];
     let refuse = true;
     const rpc = {
@@ -751,14 +751,14 @@ test("the answer and feedback boxes have no length limit, and a refused send sho
       } finally { slot.lifecycle.unmount(); }
     };
     await walk("dec_index", ".decision-send", `${long} more`);
-    await walk("dec_intros", ".review-changes", `Needs changes\n\nFeedback: ${long} more`);
+    await walk("dec_related", ".review-changes", `Needs changes\n\nFeedback: ${long} more`);
   });
 });
 
 test("one press dismisses a product review, and Undo on the notice puts it back with its feedback and images", async () => {
   await withDom(async ({ window, act, waitFor, fireEvent, renderSlot, app }) => {
-    const review = { url: "https://x.example/intros", where: "staging", proof: null, steps: ["Open Related accounts; the panel lists three accounts."] };
-    let list = [decision("dec_intros", "coder", "Related accounts panel", { review }), decision("dec_rows", "coder", "Reasons on search results", { review })];
+    const review = { url: "https://x.example/related", where: "staging", proof: null, steps: ["Open Related accounts; the panel lists three accounts."] };
+    let list = [decision("dec_related", "coder", "Related accounts panel", { review }), decision("dec_rows", "coder", "Reasons on search results", { review })];
     const held = new Map<string, ListedDecision>();
     const writes: unknown[] = [];
     let refuse = false;
@@ -786,7 +786,7 @@ test("one press dismisses a product review, and Undo on the notice puts it back 
     toast.error = ((message: unknown) => { errors.push(message); return ""; }) as typeof toast.error;
     const slot = renderSlot(app.tabs.find(tab => tab.id === "decisions")!, { threadId: "search", environment: null }, {
       experimental_rpcContract: decisionsContract, rpc, sidebarThreads: { status: "ready", threads },
-      experimental_fixedTabTarget: { tabId: "decisions", target: { decisionId: "dec_intros" } },
+      experimental_fixedTabTarget: { tabId: "decisions", target: { decisionId: "dec_related" } },
     });
     const card = (id: string) => window.document.querySelector(`[data-decision-id="${id}"]`);
     const refresh = async () => { await slot.behavior.experimental_invalidateRpc(["decisions"]); await act(async () => {}); };
@@ -794,41 +794,41 @@ test("one press dismisses a product review, and Undo on the notice puts it back 
     try {
       // The card was opened from a sidebar item, so it is the focused one.
       await act(async () => {});
-      await waitFor(() => expect(card("dec_intros")?.hasAttribute("data-focused")).toBe(true));
-      await act(async () => { fireEvent.change(card("dec_intros")!.querySelector("textarea")!, { target: { value: "the third card is cut off" } }); });
+      await waitFor(() => expect(card("dec_related")?.hasAttribute("data-focused")).toBe(true));
+      await act(async () => { fireEvent.change(card("dec_related")!.querySelector("textarea")!, { target: { value: "the third card is cut off" } }); });
       const file = (name: string) => new window.File(["png"], name, { type: "image/png" }) as unknown as File;
-      await act(async () => { fireEvent.paste(card("dec_intros")!.querySelector(".review-feedback")!, { clipboardData: { files: [file("a.png"), file("b.png")] } }); });
+      await act(async () => { fireEvent.paste(card("dec_related")!.querySelector(".review-feedback")!, { clipboardData: { files: [file("a.png"), file("b.png")] } }); });
       // One button, and one press: there is no confirm step. The second click of a double click does nothing.
-      expect(dismissButtons("dec_intros").map(button => button.textContent)).toEqual(["Dismiss"]);
-      await act(async () => { fireEvent.click(dismissButtons("dec_intros")[0]!, { detail: 2 }); });
+      expect(dismissButtons("dec_related").map(button => button.textContent)).toEqual(["Dismiss"]);
+      await act(async () => { fireEvent.click(dismissButtons("dec_related")[0]!, { detail: 2 }); });
       expect(writes).toEqual([]);
-      await act(async () => dismissButtons("dec_intros")[0]!.click());
-      expect(writes).toEqual([["withdraw", { id: "dec_intros", undoable: true }]]);
+      await act(async () => dismissButtons("dec_related")[0]!.click());
+      expect(writes).toEqual([["withdraw", { id: "dec_related", undoable: true }]]);
       expect(notices.at(-1)).toMatchObject({ message: "Review dismissed. Nothing was sent.", duration: 10_000, action: { label: "Undo" } });
       // The card goes at once, before the list has loaded again. A focused item that leaves the list is not reported as not found.
-      expect(card("dec_intros") === null).toBe(true);
+      expect(card("dec_related") === null).toBe(true);
       await refresh();
       await act(async () => {});
-      expect([card("dec_intros") === null, card("dec_rows") === null, errors]).toEqual([true, false, []]);
-      expect(window.localStorage.getItem("agent-harness:decision-draft:dec_intros")).toBeNull();
+      expect([card("dec_related") === null, card("dec_rows") === null, errors]).toEqual([true, false, []]);
+      expect(window.localStorage.getItem("agent-harness:decision-draft:dec_related")).toBeNull();
       // Undo puts the review back, with the text and the image files the card held.
       await act(async () => notices.at(-1)!.action!.onClick());
-      expect(writes.at(-1)).toEqual(["restore", { id: "dec_intros" }]);
+      expect(writes.at(-1)).toEqual(["restore", { id: "dec_related" }]);
       await refresh();
-      await waitFor(() => expect(card("dec_intros") === null).toBe(false));
-      expect((card("dec_intros")!.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe("the third card is cut off");
-      expect([...card("dec_intros")!.querySelectorAll(".review-images img")].map(image => image.getAttribute("alt"))).toEqual(["Image 1: a.png", "Image 2: b.png"]);
-      expect(card("dec_intros")!.querySelector(".review-lost-images")).toBeNull();
+      await waitFor(() => expect(card("dec_related") === null).toBe(false));
+      expect((card("dec_related")!.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe("the third card is cut off");
+      expect([...card("dec_related")!.querySelectorAll(".review-images img")].map(image => image.getAttribute("alt"))).toEqual(["Image 1: a.png", "Image 2: b.png"]);
+      expect(card("dec_related")!.querySelector(".review-lost-images")).toBeNull();
       expect(notices.at(-1)!.message).toBe("Review put back.");
       // An Undo that comes before the list has loaded again shows the same card again, as it was.
-      await act(async () => dismissButtons("dec_intros")[0]!.click());
-      expect(card("dec_intros") === null).toBe(true);
+      await act(async () => dismissButtons("dec_related")[0]!.click());
+      expect(card("dec_related") === null).toBe(true);
       await act(async () => notices.at(-1)!.action!.onClick());
-      expect((card("dec_intros")!.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe("the third card is cut off");
-      expect(card("dec_intros")!.querySelectorAll(".review-images img")).toHaveLength(2);
+      expect((card("dec_related")!.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe("the third card is cut off");
+      expect(card("dec_related")!.querySelectorAll(".review-images img")).toHaveLength(2);
       // Its unsent text is stored again from the next change on.
-      await act(async () => { fireEvent.change(card("dec_intros")!.querySelector("textarea")!, { target: { value: "the third card is cut off on the right" } }); });
-      expect(JSON.parse(window.localStorage.getItem("agent-harness:decision-draft:dec_intros")!)).toEqual({ text: "the third card is cut off on the right", option: null, images: 2, lostImages: 0 });
+      await act(async () => { fireEvent.change(card("dec_related")!.querySelector("textarea")!, { target: { value: "the third card is cut off on the right" } }); });
+      expect(JSON.parse(window.localStorage.getItem("agent-harness:decision-draft:dec_related")!)).toEqual({ text: "the third card is cut off on the right", option: null, images: 2, lostImages: 0 });
       await refresh();
       // An Undo that comes too late says so, and the review stays dismissed.
       refuse = true;
@@ -847,11 +847,11 @@ test("unsent text and the picked option come back when a card mounts again, and 
   await withDom(async ({ window, act, waitFor, fireEvent, renderSlot, app }) => {
     const KEY = "agent-harness:decision-draft:";
     const stored = () => Object.keys(window.localStorage).filter(key => key.startsWith(KEY)).map(key => key.slice(KEY.length)).sort();
-    const review = { url: "https://x.example/intros", where: "staging", proof: null, steps: ["Open Related accounts; the panel lists three accounts."] };
+    const review = { url: "https://x.example/related", where: "staging", proof: null, steps: ["Open Related accounts; the panel lists three accounts."] };
     let list = [
       decision("dec_ship", "coder", "Ship the new ranking to everyone?", { options: [{ label: "Ship now", detail: null }, { label: "A/B test first", detail: null }] }),
       decision("dec_index", "search", "Which index should we keep?"),
-      decision("dec_intros", "coder", "Related accounts panel", { review }),
+      decision("dec_related", "coder", "Related accounts panel", { review }),
     ];
     const writes: { id: string; answer: string }[] = [];
     const refusal = "The answer is too long to store. Nothing was sent.";
@@ -923,41 +923,41 @@ test("unsent text and the picked option come back when a card mounts again, and 
       slot.lifecycle.unmount();
 
       // A product review keeps its feedback text. Its images are not kept: the card says how many are gone until one is attached again.
-      slot = open("dec_intros");
-      let intros = await cardOf("dec_intros");
-      await type(intros, "the third card is cut off");
+      slot = open("dec_related");
+      let relatedCard = await cardOf("dec_related");
+      await type(relatedCard, "the third card is cut off");
       const file = (name: string) => new window.File(["png"], name, { type: "image/png" }) as unknown as File;
-      await act(async () => { fireEvent.paste(intros.querySelector(".review-feedback")!, { clipboardData: { files: [file("a.png"), file("b.png")] } }); });
-      expect(intros.querySelectorAll(".review-images img")).toHaveLength(2);
-      expect(intros.querySelector(".review-lost-images")).toBeNull();
+      await act(async () => { fireEvent.paste(relatedCard.querySelector(".review-feedback")!, { clipboardData: { files: [file("a.png"), file("b.png")] } }); });
+      expect(relatedCard.querySelectorAll(".review-images img")).toHaveLength(2);
+      expect(relatedCard.querySelector(".review-lost-images")).toBeNull();
       slot.lifecycle.unmount();
       for (let round = 0; round < 2; round += 1) {
-        slot = open("dec_intros");
-        intros = await cardOf("dec_intros");
-        expect(boxOf(intros).value).toBe("the third card is cut off");
-        expect(intros.querySelectorAll(".review-images img")).toHaveLength(0);
-        expect(intros.querySelector(".review-lost-images span")?.textContent).toBe("2 attached images were not kept; attach them again.");
+        slot = open("dec_related");
+        relatedCard = await cardOf("dec_related");
+        expect(boxOf(relatedCard).value).toBe("the third card is cut off");
+        expect(relatedCard.querySelectorAll(".review-images img")).toHaveLength(0);
+        expect(relatedCard.querySelector(".review-lost-images span")?.textContent).toBe("2 attached images were not kept; attach them again.");
         if (round === 0) slot.lifecycle.unmount();
       }
-      await act(async () => { fireEvent.paste(intros.querySelector(".review-feedback")!, { clipboardData: { files: [file("a.png")] } }); });
-      expect(intros.querySelector(".review-lost-images")).toBeNull();
+      await act(async () => { fireEvent.paste(relatedCard.querySelector(".review-feedback")!, { clipboardData: { files: [file("a.png")] } }); });
+      expect(relatedCard.querySelector(".review-lost-images")).toBeNull();
       // A refused result keeps the feedback and shows no toast; a sent one removes the draft.
       refuse = true;
-      await act(async () => intros.querySelector<HTMLButtonElement>(".review-changes")!.click());
-      await waitFor(() => expect(intros.querySelector('[role="alert"]')?.textContent).toBe(`Could not send the result. ${refusal}`));
+      await act(async () => relatedCard.querySelector<HTMLButtonElement>(".review-changes")!.click());
+      await waitFor(() => expect(relatedCard.querySelector('[role="alert"]')?.textContent).toBe(`Could not send the result. ${refusal}`));
       expect(errors).toEqual([]);
-      expect(stored()).toEqual(["dec_intros"]);
+      expect(stored()).toEqual(["dec_related"]);
       slot.lifecycle.unmount();
       // One image was attached at that moment, so one is reported lost; the note can also be hidden by hand.
-      slot = open("dec_intros");
-      intros = await cardOf("dec_intros");
-      expect(intros.querySelector(".review-lost-images span")?.textContent).toBe("1 attached image was not kept; attach it again.");
-      await act(async () => intros.querySelector<HTMLButtonElement>('[aria-label="Hide this note"]')!.click());
-      expect(intros.querySelector(".review-lost-images")).toBeNull();
-      expect(JSON.parse(window.localStorage.getItem(`${KEY}dec_intros`)!)).toEqual({ text: "the third card is cut off", option: null, images: 0, lostImages: 0 });
+      slot = open("dec_related");
+      relatedCard = await cardOf("dec_related");
+      expect(relatedCard.querySelector(".review-lost-images span")?.textContent).toBe("1 attached image was not kept; attach it again.");
+      await act(async () => relatedCard.querySelector<HTMLButtonElement>('[aria-label="Hide this note"]')!.click());
+      expect(relatedCard.querySelector(".review-lost-images")).toBeNull();
+      expect(JSON.parse(window.localStorage.getItem(`${KEY}dec_related`)!)).toEqual({ text: "the third card is cut off", option: null, images: 0, lostImages: 0 });
       refuse = false; writes.length = 0;
-      await act(async () => intros.querySelector<HTMLButtonElement>(".review-changes")!.click());
-      await waitFor(() => expect(writes).toEqual([{ id: "dec_intros", answer: "Needs changes\n\nFeedback: the third card is cut off" }]));
+      await act(async () => relatedCard.querySelector<HTMLButtonElement>(".review-changes")!.click());
+      await waitFor(() => expect(writes).toEqual([{ id: "dec_related", answer: "Needs changes\n\nFeedback: the third card is cut off" }]));
       expect(stored()).toEqual([]);
       slot.lifecycle.unmount();
     } finally { toast.error = realError; URL.createObjectURL = realCreate; URL.revokeObjectURL = realRevoke; }

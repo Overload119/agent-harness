@@ -1,6 +1,6 @@
 ---
 name: decisions
-description: Record, list, read, and answer decisions and product reviews that wait on the user in BB, and attach the brief the user reads before deciding or the mock that shows a choice about a screen. Use when a choice that only the user can make comes up during work, when UI work is finished and the user should try it from a link, when the user asks what decisions or reviews are pending or which block them, when a message contains a decision ID such as dec_5c183d7f anywhere in it, or when a message that starts with "[Decision dec_…" or "[Product review dec_…" arrives, including "needs more context". Requires the agent-harness BB plugin; a skill import alone does not install the Decisions tab or the command.
+description: Record, list, read, and answer decisions and product reviews that wait on the user in BB, and attach the brief the user reads before deciding or the mock that shows a choice about a screen. Use when a choice that only the user can make comes up during work, when UI work is finished and the user should try it from a link, when the user asks what decisions or reviews are pending or which block them, when a message contains a decision ID such as dec_7c1e5a92 anywhere in it, or when a message that starts with "[Decision dec_…" or "[Product review dec_…" arrives, including "needs more context". Requires the agent-harness BB plugin; a skill import alone does not install the Decisions tab or the command.
 ---
 
 # Decisions
@@ -13,17 +13,17 @@ Decisions live on the BB server, not on a machine. A thread on a remote machine 
 
 ## When the user names a decision by its ID
 
-The user can copy a decision's ID from its card and paste it into a prompt in any thread, for example "what should I do about dec_5c183d7f?". When a message contains a decision ID (`dec_` and eight characters), read that decision first:
+The user can copy a decision's ID from its card and paste it into a prompt in any thread, for example "what should I do about dec_7c1e5a92?". When a message contains a decision ID (`dec_` and eight characters), read that decision first:
 
 ```sh
-bb agent-harness decisions show dec_5c183d7f
+bb agent-harness decisions show dec_7c1e5a92
 ```
 
 It prints the question or review, the options, the recommendation, the asking thread and its PM, the brief, and the answer when it is already decided. It works from any thread on any machine, for open and decided items. Then answer what the user asked about it. Reading a decision does not change it; decide, withdraw, or attach a brief only when the user asks for that.
 
 ## When you mention a decision to the user
 
-Write its ID as plain text, for example dec_5c183d7f. BB turns every decision ID in a chat message into a link: the user clicks it and the Decisions tab opens on that item. There is no special syntax. The ID works in running text, in a table cell, and in inline code. So whenever you tell the user about a decision or a review that waits on them, include its ID; a question described only in words gives them nothing to click.
+Write its ID as plain text, for example dec_7c1e5a92. BB turns every decision ID in a chat message into a link: the user clicks it and the Decisions tab opens on that item. There is no special syntax. The ID works in running text, in a table cell, and in inline code. So whenever you tell the user about a decision or a review that waits on them, include its ID; a question described only in words gives them nothing to click.
 
 ## A decision is archived with its thread
 
@@ -54,8 +54,8 @@ GOOD:
 
 ```sh
 bb agent-harness decisions add --question 'Run the account re-import now that the billing account is added and the demo account is left out?' \
-  --earlier dec_12931435 \
-  --context 'You approved the re-import in dec_12931435 for six accounts. Two things differ: the billing account is new, and the demo account is left out because its full import is already running. As of Dec 14, no account has finished a full import.' \
+  --earlier dec_4e7a1c90 \
+  --context 'You approved the re-import in dec_4e7a1c90 for six accounts. Two things differ: the billing account is new, and the demo account is left out because its full import is already running. As of <date>, no account has finished a full import.' \
   --option 'Yes, run it' --option 'Not yet'
 ```
 
@@ -63,7 +63,7 @@ To link an item that is already recorded, yours or another thread's: `bb agent-h
 
 ### Date the facts in the context
 
-A card can wait for days. Write "As of Dec 14, no account has finished a full import", never "A check today shows…". When the context rests on a fact that can change (production data, a flag, a queue) and the card is a day old, check it again. If the check shows that the question is settled, withdraw the item. If the facts changed but the question still stands, withdraw it and record a new item with the new facts, linked with `--earlier`.
+A card can wait for days. Write "As of <date>, no account has finished a full import", never "A check today shows…". When the context rests on a fact that can change (production data, a flag, a queue) and the card is a day old, check it again. If the check shows that the question is settled, withdraw the item. If the facts changed but the question still stands, withdraw it and record a new item with the new facts, linked with `--earlier`.
 
 ## Attach a brief to a harder decision
 
@@ -123,7 +123,7 @@ Write each page under `$BB_THREAD_STORAGE/mocks/`, then name it with `--mock '<t
 BAD: text only. The user had forgotten what the Pre-filter card is and where it sits, and had to ask.
 
 ```sh
-bb agent-harness decisions add --question 'Should the finished Pre-filter card on the search page say "30 kept" instead of "14,015 of 14,015 screened"?' \
+bb agent-harness decisions add --question 'Should the finished Pre-filter card on the search page say "30 kept" instead of "12,000 of 12,000 screened"?' \
   --option 'Yes, "kept" :: Matches the wording of the saved searches page.' --option 'Keep "screened" :: No change.'
 ```
 
@@ -132,7 +132,7 @@ Also BAD: a mock whose page holds only the words `30 kept` in a box.
 GOOD: the same decision with the card in its row, on its page, in each state.
 
 ```sh
-bb agent-harness decisions add --question 'Should the finished Pre-filter card on the search page say "30 kept" instead of "14,015 of 14,015 screened"?' \
+bb agent-harness decisions add --question 'Should the finished Pre-filter card on the search page say "30 kept" instead of "12,000 of 12,000 screened"?' \
   --option 'Yes, "kept" :: Matches the wording of the saved searches page.' --option 'Keep "screened" :: No change.' \
   --mock 'Before :: mocks/prefilter-before.html' \
   --mock 'Yes, "kept" :: mocks/prefilter-kept.html'
@@ -356,7 +356,7 @@ bb agent-harness decisions review dec_1a2b3c4d --review-change '…' --review-wh
 bb agent-harness decisions withdraw dec_1a2b3c4d
 
 # Show an earlier answer on the card of an open item.
-bb agent-harness decisions link dec_1a2b3c4d --earlier dec_5c183d7f
+bb agent-harness decisions link dec_1a2b3c4d --earlier dec_7c1e5a92
 ```
 
 Limits: question 500 characters, context 2000, recommendation 500, brief 20,000 with at most 6 pages, at most 6 options, at most 6 mock tabs. An answer has no length limit of its own; the decision with its answer must fit BB's 256 KiB record, and a longer answer is refused whole, never cut. `bb agent-harness decisions list` prints the first 1,000 characters of a longer answer and its length; `bb agent-harness decisions show <id>` prints all of it. An option is `label :: detail`; the label is at most 80 characters and the detail, which is optional, at most 300. Quote the values with single quotes so the shell does not expand them.

@@ -842,7 +842,7 @@ test("mock tabs are copied from thread storage when recorded, survive a new brie
     expect((await run([...add, "--mock", "Before :: ../secret.html"], "worker")).stderr).toContain("cannot be shown");
     expect(await call("decisions", {})).toEqual([]);
 
-    storage.set("worker/mocks/prefilter-before.html", "<p>14,015 of 14,015 screened</p>");
+    storage.set("worker/mocks/prefilter-before.html", "<p>12,000 of 12,000 screened</p>");
     storage.set("worker/mocks/prefilter-kept.html", "<p>30 kept</p>");
     const added = JSON.parse((await run([...add, ...tabs, "--json"], "worker")).stdout) as Decision;
     expect(added.mocks).toEqual([{ label: "Before", file: "mocks/prefilter-before.html", sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
@@ -857,7 +857,7 @@ test("mock tabs are copied from thread storage when recorded, survive a new brie
     // A new brief replaces the brief's pages only.
     storage.set("worker/explain-inline/flow.html", "<p>flow</p>");
     await call("setDecisionBrief", { id: added.id, brief: '::inline-vis{source="thread-storage" file="explain-inline/flow.html"}' });
-    expect(((await call("decisionMock", { id: added.id, index: 0 })) as { html: string }).html).toBe("<p>14,015 of 14,015 screened</p>");
+    expect(((await call("decisionMock", { id: added.id, index: 0 })) as { html: string }).html).toBe("<p>12,000 of 12,000 screened</p>");
 
     // bb agent-harness decisions mock replaces every tab, from the invoking thread's storage or --pages-thread.
     storage.set("pm/mocks/after.html", "<p>after</p>");

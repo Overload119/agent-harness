@@ -143,7 +143,7 @@ test("saving keeps the ID and the PM's status of a goal that is unchanged, moved
 
 test("assigning moves a goal to the end of the new owner's list, resets its status, and bumps both lists", async () => {
   const host = await setup();
-  await save(host, null, "- Follow up intros\n- Prompt library", 0);
+  await save(host, null, "- Follow up onboarding\n- Prompt library", 0);
   await save(host, "pm", "- Impact statement", 0);
   await setStatus(host, { id: "g1", status: "on-track" });
   const snapshot = await host.harness.behavior.callRpc("goalsAssign", { id: "g1", owner: "pm" }) as Snapshot;
@@ -186,19 +186,19 @@ test("validation rejects oversized text, bad revisions, unknown owners and extra
 test("CLI: goals get, set, assign and status are subcommands of bb agent-harness with the same rules", async () => {
   const host = await setup();
   const run = (args: string[]) => host.harness.behavior.runCli(["goals", ...args]);
-  expect((await run(["set", "--unowned", "--expected-revision", "0", "--text", "- Follow up intros\n  - Get feedback from a reviewer"])).exitCode).toBe(0);
+  expect((await run(["set", "--unowned", "--expected-revision", "0", "--text", "- Follow up onboarding\n  - Get feedback from a reviewer"])).exitCode).toBe(0);
   expect((await run(["set", "--owner", "lead", "--expected-revision", "0", "--text", "- Customer search"])).exitCode).toBe(0);
   expect((await run(["set", "--owner", "lead", "--expected-revision", "0", "--text", "- stale"])).stderr).toContain("changed in another window");
   expect((await run(["set", "--owner", "lead", "--unowned", "--expected-revision", "1", "--text", "x"])).exitCode).not.toBe(0);
   const one = JSON.parse((await run(["get", "--unowned", "--json"])).stdout!) as GoalList & { name: string; text: string };
-  expect([one.name, one.revision, one.text]).toEqual(["Unowned", 1, "- Follow up intros\n  - Get feedback from a reviewer"]);
+  expect([one.name, one.revision, one.text]).toEqual(["Unowned", 1, "- Follow up onboarding\n  - Get feedback from a reviewer"]);
   expect((await run(["assign", "g1", "--owner", "pm"])).stdout).toBe("g1 → 🛠️ PM: Onboarding.");
   expect((await run(["status", "g1", "at-risk", "--note", "Reviewer is out"])).stdout).toBe("g1: at-risk — Reviewer is out.");
   expect((await run(["status", "g1", "stuck"])).exitCode).not.toBe(0);
   expect((await run(["get"])).stdout).toBe([
     "Unowned, revision 2", "  (no goals)", "",
     "PM Lead: Search (lead), revision 1", "  g2 Customer search — none", "",
-    "🛠️ PM: Onboarding (pm), revision 1", "  g1 Follow up intros — at-risk: Reviewer is out", "      - Get feedback from a reviewer",
+    "🛠️ PM: Onboarding (pm), revision 1", "  g1 Follow up onboarding — at-risk: Reviewer is out", "      - Get feedback from a reviewer",
   ].join("\n"));
   const all = JSON.parse((await run(["get", "--json"])).stdout!) as Snapshot;
   expect(all.lists.flatMap(item => item.goals).map((goal: Goal) => goal.id).sort()).toEqual(["g1", "g2"]);

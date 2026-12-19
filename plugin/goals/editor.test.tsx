@@ -43,17 +43,17 @@ const PMS = [
   { id: "lead", title: "PM Lead: Search", parentThreadId: "chief" },
   { id: "pm", title: "PM: Onboarding", parentThreadId: "lead" },
   { id: "harness", title: "PM: Harness", parentThreadId: "chief" },
-  { id: "demo", title: "PM: Demo Day", parentThreadId: "chief" },
+  { id: "demo", title: "PM: Deploy", parentThreadId: "chief" },
 ];
 const initial: Snapshot = { pms: PMS, lists: [
-  { owner: null, revision: 3, updatedAt: null, goals: [goal("g1", null, "Follow up intros", { details: "  - Get feedback from a reviewer" })] },
+  { owner: null, revision: 3, updatedAt: null, goals: [goal("g1", null, "Follow up onboarding", { details: "  - Get feedback from a reviewer" })] },
   { owner: "pm", revision: 1, updatedAt: null, goals: [goal("g2", "pm", "Impact statement", { status: "at-risk", note: "Waiting on review" }),
     goal("g3", "pm", "Guardrails review", { lower: true })] },
 ] };
-const UNOWNED_TEXT = "- Follow up intros\n  - Get feedback from a reviewer";
+const UNOWNED_TEXT = "- Follow up onboarding\n  - Get feedback from a reviewer";
 const PM_TEXT = "- Impact statement\n\nLower Priority\n- Guardrails review";
 /** The Unowned list as another window or a thread's `--goal` save leaves it. */
-const savedElsewhere: Snapshot = { ...initial, lists: [{ ...initial.lists[0]!, revision: 4, goals: [goal("g1", null, "Follow up intros"), goal("g9", null, "Other window")] }, initial.lists[1]!] };
+const savedElsewhere: Snapshot = { ...initial, lists: [{ ...initial.lists[0]!, revision: 4, goals: [goal("g1", null, "Follow up onboarding"), goal("g9", null, "Other window")] }, initial.lists[1]!] };
 
 function api(overrides: Partial<GoalsApi> = {}): GoalsApi {
   return { read: jest.fn(async () => initial), save: jest.fn(async () => initial), assign: jest.fn(async () => initial), ...overrides };
@@ -105,12 +105,12 @@ test("a closed disclosure still shows the list that is open and a list with unsa
   fireEvent.click(toggle);
   open(/PM: Harness/);
   type(editor("PM: Harness"), "- A goal for the harness");
-  open(/PM: Demo Day/);
+  open(/PM: Deploy/);
   fireEvent.click(toggle);
-  expect(rail().getByRole("button", { name: /PM: Demo Day/ }).getAttribute("aria-current")).toBe("true");
+  expect(rail().getByRole("button", { name: /PM: Deploy/ }).getAttribute("aria-current")).toBe("true");
   expect(within(rail().getByRole("button", { name: /PM: Harness/ })).getByRole("img", { name: "unsaved changes" })).toBeTruthy();
   open(/All goals/);
-  expect(rail().queryByText("PM: Demo Day")).toBeNull();
+  expect(rail().queryByText("PM: Deploy")).toBeNull();
   expect(rail().getByText("PM: Harness")).toBeTruthy();
 });
 
@@ -122,10 +122,10 @@ test("a group heading in All goals opens that owner's editor", async () => {
 });
 
 test("the owner control moves a goal and confirms with a toast", async () => {
-  const moved: Snapshot = { ...initial, lists: [{ ...initial.lists[0]!, goals: [] }, { ...initial.lists[1]!, goals: [...initial.lists[1]!.goals, goal("g1", "harness", "Follow up intros")] }] };
+  const moved: Snapshot = { ...initial, lists: [{ ...initial.lists[0]!, goals: [] }, { ...initial.lists[1]!, goals: [...initial.lists[1]!.goals, goal("g1", "harness", "Follow up onboarding")] }] };
   const goals = api({ assign: jest.fn(async () => moved) });
   await mounted(goals);
-  await chooseOwner(/^Assign Follow up intros/, "PM: Harness");
+  await chooseOwner(/^Assign Follow up onboarding/, "PM: Harness");
   await waitFor(() => expect(goals.assign).toHaveBeenCalledWith("g1", "harness"));
   expect((await screen.findByRole("status")).textContent).toBe("Moved to PM: Harness.");
   await chooseOwner(/^Move Impact statement/, "Unowned");
@@ -243,7 +243,7 @@ test("Escape lets the next Tab or Shift+Tab leave the editor, and any other key 
   fireEvent.keyDown(field, { key: "a" });
   field.setSelectionRange(0, 0);
   expect(fireEvent.keyDown(field, { key: "Tab" })).toBe(false);
-  expect(field.value).toBe("  - Follow up intros\n  - Get feedback from a reviewer");
+  expect(field.value).toBe("  - Follow up onboarding\n  - Get feedback from a reviewer");
 });
 
 test("a keyboard press on a rail item keeps the focus in the rail; a pointer click moves it into the editor", async () => {
@@ -310,7 +310,7 @@ test("a list that changes elsewhere shows its new text in an editor with no unsa
   await screen.findByRole("navigation", { name: "Goal lists" });
   open(/Unowned/);
   await act(async () => { refresh(); });
-  expect(editor("Unowned").value).toBe("- Follow up intros\n- Other window");
+  expect(editor("Unowned").value).toBe("- Follow up onboarding\n- Other window");
   expect(button("Save")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -346,7 +346,7 @@ test("a save rejected by a newer saved list keeps the draft and offers the saved
   fireEvent.click(button("Save")!);
   await waitFor(() => expect(goals.save).toHaveBeenLastCalledWith(null, "- My draft", 4));
   fireEvent.click(button("Use saved version")!);
-  expect(field.value).toBe("- Follow up intros\n- Other window");
+  expect(field.value).toBe("- Follow up onboarding\n- Other window");
   expect(button("Save")).toBeNull();
 });
 
@@ -380,10 +380,10 @@ test("a failed first read shows the error and retries", async () => {
 
 test("a change from elsewhere refreshes the panel", async () => {
   let refresh!: () => void;
-  const renamed: Snapshot = { ...initial, lists: [{ ...initial.lists[0]!, goals: [goal("g1", null, "Follow up intros, renamed")] }, initial.lists[1]!] };
+  const renamed: Snapshot = { ...initial, lists: [{ ...initial.lists[0]!, goals: [goal("g1", null, "Follow up onboarding, renamed")] }, initial.lists[1]!] };
   const read = jest.fn().mockResolvedValueOnce(initial).mockResolvedValue(renamed);
   render(<GoalsPanel api={api({ read })} subscribe={next => { refresh = next; return () => {}; }} />);
-  await screen.findByText("Follow up intros");
+  await screen.findByText("Follow up onboarding");
   await act(async () => { refresh(); });
-  await screen.findByText("Follow up intros, renamed");
+  await screen.findByText("Follow up onboarding, renamed");
 });
