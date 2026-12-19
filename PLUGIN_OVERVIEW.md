@@ -49,5 +49,5 @@ try, in the Decisions tab instead of chat. Each card can carry a brief with
 pictures, mock tabs of the screen in question, and proof of a walked review.
 Your answer goes back to the asking thread. Items sort by blocking and by goal,
 decision IDs in chat open their card, and a Hierarchy view shows who reports to
-whom and who messaged whom over the last 7 days. GitLab and Slack evidence for
+whom and who messaged whom over the last 7 days. Code-host and Slack evidence for
 briefs require existing agent access; no personal data or credentials ship.

@@ -70,7 +70,7 @@ A card can wait for days. Write "As of <date>, no account has finished a full im
 A brief is the analysis attached to the decision. The user opens it from the decision card and reads it before answering. Write one when you record the decision, without being asked, if any of these hold:
 
 - The user would have to read code, data, or this thread to judge the options.
-- An option is hard to undo, is large (thousands of lines or several merge requests), costs money, or changes what users see.
+- An option is hard to undo, is large (thousands of lines or several pull requests), costs money, or changes what users see.
 - There are more than two options, or the options interact.
 - Your recommendation rests on evidence the option details cannot hold.
 
@@ -80,7 +80,7 @@ A simple choice with a clear default needs no brief; the question, options, and 
 
 A good brief lets a reader who has not seen this thread decide in a few minutes. Build it in this order:
 
-1. **Text first, in Markdown.** Open with the recommendation and its main reason. Then say what each option does, what it costs (size code work as lines changed, merge requests, and review steps for the user, never as a duration), the evidence (numbers, code references, examples), what is hard to undo, and what you would do next under each option. A Markdown table is the right form for an exact comparison of a few items.
+1. **Text first, in Markdown.** Open with the recommendation and its main reason. Then say what each option does, what it costs (size code work as lines changed, pull requests, and review steps for the user, never as a duration), the evidence (numbers, code references, examples), what is hard to undo, and what you would do next under each option. A Markdown table is the right form for an exact comparison of a few items.
 2. **Then a picture for what a picture explains better.** Use the `explain-inline` skill for a flow across several parts, a before and after, a state change, or a comparison the reader should step through. One to three pages is normal. Most briefs for a harder decision have at least one.
 3. **Keep the text complete without the pages.** Agents read briefs from the command line (`bb agent-harness decisions show`) and cannot see pages. State in prose the conclusion that each page supports; the page shows why.
 
@@ -259,7 +259,7 @@ Rules:
 - **The link works.** Use a URL you opened yourself and saw the change on. A link you did not open is not ready.
 - **Say where the link lives and what it needs.** Name the environment (a development machine, staging, or production behind a named flag), and the account or flag needed to see the change. A reader on another account must know why they see nothing.
 - **Steps are required, and concrete.** Each step says where to click or what to type, and what the user should see. "Check the page" is not a step. Write them in the order the user does them; the card numbers them. At most 8.
-- **One item per thing to try, not one per change set.** Two screens that are tried separately are two items. One flow across three merge requests is one item.
+- **One item per thing to try, not one per change set.** Two screens that are tried separately are two items. One flow across three pull requests is one item.
 - **Keep the link alive.** The machine or deploy behind the link must stay up until the user answers. Do not shut down a machine that serves an open review.
 - **Do not push to or restart the app while the review is open.** A push can reload the code in the user's open tab in the middle of a step, and a restart makes the next load slow or fail. Both look like a broken review. If you must push or restart, withdraw the item first (`bb agent-harness decisions withdraw`), then walk the steps again and record a new item with new proof.
 - **Expect a slow first load on a development server.** The first load can take a while as the server builds its files. Do not count a slow first load as a failure in your own walk; wait for it.
@@ -333,7 +333,7 @@ Run these from any BB thread, on any machine. Each accepts `--json`.
 # Add. The asking thread defaults to the current thread.
 bb agent-harness decisions add --question 'Ship the new ranking to everyone, or A/B test it first?' \
   --option 'Ship now :: no more code; skips the A/B test' \
-  --option 'A/B test first :: about 100 lines in 1 MR, then a wait of one day for data' \
+  --option 'A/B test first :: about 100 lines in 1 PR, then a wait of one day for data' \
   --recommend 'A/B test first: the offline gain is small' \
   --context 'Offline eval shows +4% on the ranking metric.' \
   --blocking
@@ -361,7 +361,7 @@ bb agent-harness decisions link dec_1a2b3c4d --earlier dec_7c1e5a92
 
 Limits: question 500 characters, context 2000, recommendation 500, brief 20,000 with at most 6 pages, at most 6 options, at most 6 mock tabs. An answer has no length limit of its own; the decision with its answer must fit BB's 256 KiB record, and a longer answer is refused whole, never cut. `bb agent-harness decisions list` prints the first 1,000 characters of a longer answer and its length; `bb agent-harness decisions show <id>` prints all of it. An option is `label :: detail`; the label is at most 80 characters and the detail, which is optional, at most 300. Quote the values with single quotes so the shell does not expand them.
 
-Write the question so it stands alone: the user reads it in a list row without the thread's context. Name a merge request or a change by its number or link, not as "the limit-change MR". Put the tradeoff in each option's detail, and give a recommendation with its reason. When an option means code work, its detail gives the size: lines changed (tens, hundreds, thousands), merge requests, and review steps for the user. Do not write how long an agent would take. Use `--blocking` only when work is stopped until the user decides.
+Write the question so it stands alone: the user reads it in a list row without the thread's context. Name a pull request or a change by its number or link, not as "the limit-change PR". Put the tradeoff in each option's detail, and give a recommendation with its reason. When an option means code work, its detail gives the size: lines changed (tens, hundreds, thousands), pull requests, and review steps for the user. Do not write how long an agent would take. Use `--blocking` only when work is stopped until the user decides.
 
 ## Answers
 

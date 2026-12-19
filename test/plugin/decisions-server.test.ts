@@ -90,12 +90,12 @@ test("goals saved in the Goals page order the decisions and name the goal on eac
   expect(byId.get(plain.id)!.goal).toBeNull();
 });
 
-test("a product review has no ship answer and no merge request field", async () => {
+test("a product review has no ship answer and no pull request field", async () => {
   const { call, cli } = await setup();
   const review = JSON.parse((await cli(["decisions", "add", "--question", "Reasons on search results", "--json"], "coder")).stdout) as Decision;
   await expect(call("decideDecision", { id: review.id, answer: "Looks good", decidedBy: "user", ship: true })).rejects.toThrow();
   expect((await cli(["decisions", "decide", review.id, "--answer", "Looks good", "--ship"])).exitCode).not.toBe(0);
-  expect((await cli(["decisions", "add", "--question", "x", "--review-mr", "https://git.example.com/merge_requests/1"], "coder")).exitCode).not.toBe(0);
+  expect((await cli(["decisions", "add", "--question", "x", "--review-pr", "https://git.example.com/org/app/pull/1"], "coder")).exitCode).not.toBe(0);
   const help = await cli(["decisions", "decide", "--help"]);
   expect(`${help.stdout}${help.stderr}`).not.toMatch(/--ship/);
 });

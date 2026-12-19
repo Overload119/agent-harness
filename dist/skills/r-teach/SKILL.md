@@ -1,6 +1,6 @@
 ---
 name: r-teach
-description: Teach the user one subject fast, for one merge request, one error, or one area of a codebase. First send a visual overview of the whole subject in chat, with figures drawn in place, then ask rounds of about five questions, each with its answer behind a "Show answer" button where the host supports it, and finish with a typed check. Use for "teach me", "quiz me on", "help me understand X by asking me questions", `/r-teach <subject>`, `/r-teach check <subject>`, and `/r-teach retest`. For an explanation without questions use explain-inline, and answer a one-off "what is X" question directly.
+description: Teach the user one subject fast, for one pull request, one error, or one area of a codebase. First send a visual overview of the whole subject in chat, with figures drawn in place, then ask rounds of about five questions, each with its answer behind a "Show answer" button where the host supports it, and finish with a typed check. Use for "teach me", "quiz me on", "help me understand X by asking me questions", `/r-teach <subject>`, `/r-teach check <subject>`, and `/r-teach retest`. For an explanation without questions use explain-inline, and answer a one-off "what is X" question directly.
 ---
 
 # Teach
@@ -14,7 +14,7 @@ it, and replies once for the whole round. Last is the **held-out check**: typed
 answers that the agent grades.
 
 Teaching is read-only. It does not authorize changes to the subject's code,
-comments on a merge request, or production commands. Run only read-only
+comments on a pull request, or production commands. Run only read-only
 commands or isolated tests that do not mutate live services. Creating session
 artifacts is allowed. Publishing, scheduling, or changing settings requires an
 explicit request; loading this skill does not authorize it.
@@ -63,7 +63,7 @@ that the overview can stay clear of the cases the questions use.
 
    | Subject | Read | Example understanding task |
    | --- | --- | --- |
-   | Merge request | Description, diff, and discussions (follow the local GitLab or GitHub skill); the changed files at base and head; callers of changed symbols; tests | "Say what breaks if this hunk is reverted, and name one case the change does not cover." |
+   | Pull request | Description, diff, and discussions (use the repository's code-hosting tools, such as `gh`); the changed files at base and head; callers of changed symbols; tests | "Say what breaks if this hunk is reverted, and name one case the change does not cover." |
    | Error | The exact error and stack; the code at each frame the user owns; recent changes to those lines; a reproduction when it is cheap and safe | "Name the cause and the condition that triggers it, and predict what the fix changes." |
    | Codebase area | Entry points, callers, data model, tests, and `git log` for the files | "Take <a realistic case> and say what the code does with it, which rule decides that, and what else that rule affects." |
 
@@ -73,7 +73,7 @@ that the overview can stay clear of the cases the questions use.
    - 3 to 6 **subskills** the task needs. Fewer for a narrow subject.
 
    The task and the subskills are about the logic, as defined in [Test the
-   logic](#test-the-logic). Do not make "knows which merge request or file owns
+   logic](#test-the-logic). Do not make "knows which pull request or file owns
    a rule" a subskill.
 4. Prepare independent held-out questions when authorized delegation is
    available, following [references/check.md](references/check.md). Start the
@@ -131,12 +131,12 @@ logic of the subject: what happens in a concrete case, which rule decides it,
 why the rule is that way, and what it costs or breaks. The user answers in
 terms of behavior and reasons.
 
-Do not ask where the code lives. "Which merge request owns this?", "Which file
+Do not ask where the code lives. "Which pull request owns this?", "Which file
 would you open first?", and "Which method decides this?" test navigation, and
 the user can look those up in seconds. Names and paths belong in the answer
 key, the evidence, and the answer, not in what the user must produce.
 
-- BAD: "You need to change when the daily release runs. Which MR's code owns
+- BAD: "You need to change when the daily release runs. Which PR's code owns
   it, and which file would you open first?"
 - GOOD: "A job writes the order, then its email request times out. The job
   retries. Does it create another order or send another email, and why?"
@@ -427,7 +427,7 @@ paths, the actual order of events. Read
 short:
 
 - Every answer the user sees comes with the **deciding lines**: the exact lines
-  of code that produce the answer, as a diff when the merge request changed
+  of code that produce the answer, as a diff when the pull request changed
   them. In a round they are inside the spoiler block. In the held-out check and
   the re-test they follow each miss; in a typed round they follow the second
   miss of a subskill. A `path:line` citation alone is not enough, because the

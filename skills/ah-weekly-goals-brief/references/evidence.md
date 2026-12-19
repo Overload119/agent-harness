@@ -13,16 +13,18 @@ Inspect linked children read-only when necessary to substantiate a result, but
 respect the selected project scope. Titles/status badges are not proof. Link
 `@thread:<id>` or `@thread:<id>#msg=<seq>`. Queued or running work is not done.
 
-## GitLab, when enabled
+## Code host, when enabled
 
-Use the connected GitLab tools or `glab` with the configured host. Resolve the
-authenticated identity using a read-only user query; never reuse another user's
-numeric author ID. Limit projects to the configured group/project paths.
+Use the connected tools for the configured kind and host: `gh` for GitHub,
+`glab` for GitLab. Resolve the authenticated identity using a read-only user
+query; never reuse another user's numeric author ID. Limit repositories to the
+configured owner/name paths.
 
-Read merged MRs authored by that identity, updated since the last comparable
-brief (or the last 7 days without one), converted to UTC. Filter by actual
-`merged_at`: later updates to old MRs do not make them new merges. Cap lists
-at five pages per repository and detailed reads at ten goal-relevant MRs total.
+Read merged pull requests authored by that identity, updated since the last
+comparable brief (or the last 7 days without one), converted to UTC. Filter by
+the actual merge time: later updates to old pull requests do not make them new
+merges. Cap lists at five pages per repository and detailed reads at ten
+goal-relevant pull requests total.
 Report truncation. Use older evidence only when needed and date it. Review
 linked deployment/outcome evidence before claiming more than a merge.
 

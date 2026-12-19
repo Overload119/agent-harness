@@ -44,14 +44,26 @@ export const statusSchema = z.object({ id: goalIdSchema, status: z.enum(STATUSES
  * Where an on-demand brief may look for evidence. Nothing reads goals on a schedule; the `weekly-goals-brief` skill
  * reads these when the user asks for a brief.
  */
+export const CODE_HOST_KINDS = ["github", "gitlab"] as const;
+export type CodeHostKind = (typeof CODE_HOST_KINDS)[number];
+export const CODE_HOST_LABELS: Record<CodeHostKind, string> = { github: "GitHub", gitlab: "GitLab" };
 export const sourcesSchema = z.object({
   bbProjectIds: z.array(z.string().min(1).max(200)).max(100),
-  gitlab: z.object({ host: z.string().max(200), repositories: z.array(z.string().min(1).max(200)).max(30) }).strict().nullable(),
+  codeHost: z.object({
+    kind: z.enum(CODE_HOST_KINDS), host: z.string().max(200), repositories: z.array(z.string().min(1).max(200)).max(30),
+  }).strict().nullable(),
   slack: z.object({ workspace: z.string().min(1).max(200), channels: z.array(z.string().min(1).max(200)).max(30) }).strict().nullable(),
   guidance: z.string().max(4000),
 }).strict();
 export type Sources = z.infer<typeof sourcesSchema>;
-export const defaultSources = (): Sources => ({ bbProjectIds: [], gitlab: null, slack: null, guidance: "" });
+export const defaultSources = (): Sources => ({ bbProjectIds: [], codeHost: null, slack: null, guidance: "" });
+
+/** Agent Harness 0.4 saved its only code host as `gitlab: { host, repositories }`; it is now the `gitlab` kind of `codeHost`. */
+export function upgradeSources(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || !("gitlab" in raw)) return raw;
+  const { gitlab, ...rest } = raw as Record<string, unknown>;
+  return { ...rest, codeHost: gitlab && typeof gitlab === "object" ? { kind: "gitlab", ...gitlab } : null };
+}
 export const setupStateSchema = z.object({ revision: z.number().int().nonnegative(), sources: sourcesSchema });
 export type SetupState = z.infer<typeof setupStateSchema>;
 export const setupInputSchema = z.object({ expectedRevision: z.number().int().nonnegative(), sources: sourcesSchema }).strict();

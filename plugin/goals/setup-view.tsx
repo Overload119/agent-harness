@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRpc, type PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../../server";
-import { defaultSources, type ProjectOption, type SetupInput, type SetupState, type Sources } from "./contract";
+import { CODE_HOST_KINDS, CODE_HOST_LABELS, defaultSources, type CodeHostKind, type ProjectOption, type SetupInput, type SetupState, type Sources } from "./contract";
 
 export interface SetupApi {
   read(): Promise<SetupState>;
@@ -9,6 +9,7 @@ export interface SetupApi {
   preview(input: SetupInput): Promise<{ summary: string[]; sources: Sources }>;
   apply(input: SetupInput): Promise<SetupState>;
 }
+const DEFAULT_HOSTS: Record<CodeHostKind, string> = { github: "github.com", gitlab: "gitlab.com" };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const lines = (value: string) => value.split(/[\n,]/).map(s => s.trim()).filter(Boolean);
 
@@ -45,10 +46,13 @@ export function SetupForm({ api, onComplete, onCancel }: { api: SetupApi; onComp
       <fieldset disabled={pending}><legend>Evidence sources</legend>
         <p>Select only the projects and sources you want briefs to read. Unselected sources are excluded.</p>
         <div className="ah-projects">{projects.map(project => <label key={project.id}><input type="checkbox" checked={draft.bbProjectIds.includes(project.id)} onChange={e => change({ ...draft, bbProjectIds: e.target.checked ? [...draft.bbProjectIds, project.id] : draft.bbProjectIds.filter(id => id !== project.id) })} />{project.label}</label>)}</div>
-        <label><input type="checkbox" checked={draft.gitlab !== null} onChange={e => change({ ...draft, gitlab: e.target.checked ? { host: "gitlab.com", repositories: [] } : null })} />GitLab</label>
-        {draft.gitlab && <>
-          <label>GitLab host<input value={draft.gitlab.host} onChange={e => change({ ...draft, gitlab: { ...draft.gitlab!, host: e.target.value } })} /></label>
-          <label>Repositories (group/project, one per line)<textarea defaultValue={draft.gitlab.repositories.join("\n")} onBlur={e => change({ ...draft, gitlab: { ...draft.gitlab!, repositories: lines(e.target.value) } })} /></label>
+        <label><input type="checkbox" checked={draft.codeHost !== null} onChange={e => change({ ...draft, codeHost: e.target.checked ? { kind: "github", host: DEFAULT_HOSTS.github, repositories: [] } : null })} />Code host</label>
+        {draft.codeHost && <>
+          <label>Kind<select value={draft.codeHost.kind} onChange={e => { const kind = e.target.value as CodeHostKind; const host = Object.values(DEFAULT_HOSTS).includes(draft.codeHost!.host) ? DEFAULT_HOSTS[kind] : draft.codeHost!.host; change({ ...draft, codeHost: { ...draft.codeHost!, kind, host } }); }}>
+            {CODE_HOST_KINDS.map(kind => <option key={kind} value={kind}>{CODE_HOST_LABELS[kind]}</option>)}
+          </select></label>
+          <label>Host<input value={draft.codeHost.host} onChange={e => change({ ...draft, codeHost: { ...draft.codeHost!, host: e.target.value } })} /></label>
+          <label>Repositories (owner/name, one per line)<textarea defaultValue={draft.codeHost.repositories.join("\n")} onBlur={e => change({ ...draft, codeHost: { ...draft.codeHost!, repositories: lines(e.target.value) } })} /></label>
         </>}
         <label><input type="checkbox" checked={draft.slack !== null} onChange={e => change({ ...draft, slack: e.target.checked ? { workspace: "", channels: [] } : null })} />Slack</label>
         {draft.slack && <>

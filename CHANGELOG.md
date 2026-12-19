@@ -9,6 +9,11 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ### Added
 
+- `chief-of-staff` skill: how a `Chief of Staff:` thread runs PM threads and their
+  Coder and Analyst workers. It covers the title and notification conventions,
+  BB's four-level thread depth limit, hiring a PM or a worker with ready prompt
+  templates, passing work down, reading reports, what blocks the user, and taking
+  over the role without losing the tree.
 - Goals page in BB's navigation rail. Each goal has a stable ID (`g1`, `g2`, …)
   and an owner: a thread titled `PM: …` or `PM Lead: …`, or Unowned. Each owner's
   list has its own revision; the owning PM writes a status (`on-track`, `at-risk`,
@@ -60,8 +65,9 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ### Changed
 
-- Goals setup is now **Brief sources** (BB projects, GitLab, Slack, guidance),
-  set with `bb agent-harness setup --sources`. The `weekly-goals-brief` skill runs
+- Goals setup is now **Brief sources** (BB projects, a code host, Slack, guidance),
+  set with `bb agent-harness setup --sources`. The code host is GitHub or GitLab;
+  a GitLab source saved by 0.4 carries over as a GitLab code host. The `weekly-goals-brief` skill runs
   only on request and writes one section per owning PM, then Unowned.
 - `restate` records its closing question with `bb agent-harness decisions add`.
 - The **Side chats** heading has a caret that closes only the list; the open chat

@@ -86,7 +86,7 @@ bb agent-harness setup
 
 The same form is available in **Settings → Agent Harness → Brief sources**. From an
 ordinary terminal, pass `--thread <id>` or use settings. Choose where an on-request
-goals brief may look for evidence: BB projects, GitLab repositories, Slack channels,
+goals brief may look for evidence: BB projects, GitHub or GitLab repositories, Slack channels,
 and guidance. Review the summary, then apply. Installation creates no threads and
 no automations.
 
@@ -94,7 +94,7 @@ Goals live on the **Goals** page in BB's navigation rail. Each goal has a stable
 ID (`g1`, `g2`, …) and an owner: a thread titled `PM: …` or `PM Lead: …`, or
 Unowned. There are no weeks and no schedule; a brief runs only when you ask for
 one. A PM reports progress with `bb agent-harness goals status`, and the `--goal`
-request suffix adds a request to the right list. External GitLab/Slack access is
+request suffix adds a request to the right list. External code-host and Slack access is
 checked by a brief through existing agent tools; setup copies no credentials and
 imports no personal goal data. See [Goals and brief sources](plugin/goals/README.md).
 
@@ -124,6 +124,7 @@ sorted by blocking and by goal. Agents record them with
 | `sync-harness` | Manually generalize personal harness improvements with install checks and resumable review checkpoints. |
 | `weekly-goals-brief` | On request, assess goals per owning PM from scoped evidence, or make an explicit goal change. |
 | `decisions` | Record, read and answer decisions and product reviews that wait on the user, with briefs and mocks. |
+| `chief-of-staff` | Run a tree of threads: a Chief of Staff over PMs, and PMs over Coder and Analyst workers. Covers hiring, briefs, passing work down, reading reports, and what blocks the user. BB plugin only; not in the skills-only export. |
 | `side-chats` | Use the panel for context-preserving questions and selected-answer handoffs. |
 | `spoiler` | Hide an answer behind a **Show answer** button and collect "Got it" / "Missed" marks. BB plugin only; not in the skills-only export. |
 
@@ -430,4 +431,4 @@ flowchart is too wide for the chat column; the page also reports its own fit in
 for answers. It keeps questions in chat, verifies answer keys against the source, and shows the
 deciding code after missed answers. Scheduling a re-test is opt-in. Neither
 skill publishes pages or changes live schedules by default. `premortem` can
-review local branches or use the repository's available GitHub/GitLab integration.
+review local branches or use the repository's code-hosting tools (for example `gh`).

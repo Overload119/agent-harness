@@ -143,7 +143,7 @@ description. The lines let them see what the code does.
   a line. Keep the comments that the source has.
 - Put `path:first-last` on its own line above each block, as a link when the
   harness can link it.
-- Use a fenced block in the source's language. When the merge request under
+- Use a fenced block in the source's language. When the pull request under
   study changed these lines, use a `diff` block with the removed and added
   lines, so the user sees what the change did.
 - Keep it short: at most two blocks and about 15 lines in total. Two blocks
@@ -198,7 +198,7 @@ end
 `attempts: 3` counts the first run, so the third timeout is the last one. The block runs instead of raising, so the job never reaches the dead queue: `ErrorTracker.capture` is its only trace.
 ````
 
-When the merge request changed the lines:
+When the pull request changed the lines:
 
 ````text
 `app/jobs/sync_job.rb:4`

@@ -84,13 +84,13 @@ dependency qualifies only when all of these are true:
 - Another change, owner, or external system must supply it.
 - Its absence would block a plan action or materially change scope or sequencing.
 
-Examples include a prerequisite MR or upstream release that must land first, an
+Examples include a prerequisite PR or upstream release that must land first, an
 access grant controlled by another owner, or an external service or dataset that
 is not yet available.
 
 Do not list repository instructions, prescribed generators or test workflows,
 implementation steps, generated artifacts, verification setup the executor can
-create, or routine commit/push/MR mechanics. Put rules in `Assumptions and
+create, or routine commit/push/PR mechanics. Put rules in `Assumptions and
 constraints`, executable work in `Implementation Units`, and test environments, fixtures, or
 automated scenarios in the final verification unit. Authentication is a
 dependency only when access is actually unavailable and requires external

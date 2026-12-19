@@ -1,6 +1,6 @@
 ---
 name: premortem
-description: Write a premortem for a pull request, merge request, branch, production script, feature launch, or plan. Assume it shipped and failed, find the failures this change introduces, verify the top ones, and give each a detection signal that runs today, a recovery step, and a code-change decision. Give one consistent verdict. Use for "premortem", "pre-mortem", "what could go wrong if we ship this", or a request for a launch monitoring plan.
+description: Write a premortem for a pull request, branch, production script, feature launch, or plan. Assume it shipped and failed, find the failures this change introduces, verify the top ones, and give each a detection signal that runs today, a recovery step, and a code-change decision. Give one consistent verdict. Use for "premortem", "pre-mortem", "what could go wrong if we ship this", or a request for a launch monitoring plan.
 ---
 
 # Premortem
@@ -14,14 +14,14 @@ know it is happening, how we recover, and whether to send more code.
 
 ## Scope
 
-- Identify the subject and the decision it serves. For a pull or merge request, use the
-  repository's available GitHub/GitLab integration to read its diff, description,
+- Identify the subject and the decision it serves. For a pull request, use the
+  repository's code-hosting tools (for example `gh`) to read its diff, description,
   discussions, CI results, and linked conversations. For a local branch, use
   local Git evidence. Missing remote access is a stated limit, not permission
   to invent review or CI results. For a script or plan, read the script or
   plan and the code it calls.
-- The premortem is read-only. Do not change the merge request, push code,
-  post comments, or mutate production. Reproductions run on a devbox, a local
+- The premortem is read-only. Do not change the pull request, push code,
+  post comments, or mutate production. Reproductions run on a dev machine, a local
   checkout, or with read-only production queries. A request for a premortem
   does not authorize fixes; recommend changes without applying them.
 - Read the review history first. Mark a failure that review already fixed as
@@ -94,7 +94,7 @@ is". Say what blocks the run and which change would allow it.
 
 ## Verify
 
-- Reproduce the top two candidates where possible: on a devbox, in a local
+- Reproduce the top two candidates where possible: on a dev machine, in a local
   test, or with a read-only production query. Report what was measured, with
   numbers and units.
 - Remove or correct any candidate that a measurement disproves. A claim that

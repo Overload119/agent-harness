@@ -13,7 +13,7 @@ blocks, whatever mode the rounds used.
 delegation, start a fresh one in the background during Prepare. Do not assume a
 BB child thread and a provider subagent are interchangeable. Give it only:
 
-- the subject and where its source is (the merge request reference, the paths
+- the subject and where its source is (the pull request reference, the paths
   and commit, or the error text);
 - the understanding task from `plan.md`;
 - this brief.
@@ -25,7 +25,7 @@ conversation.
 `<session directory>/heldout.md`, each on a different case. Each question tests
 the understanding task on a concrete case: predict a result, explain why a rule
 decides it, or name what breaks. Ask about behavior and reasons, not about
-where the code lives: no "which file", "which method", or "which merge request"
+where the code lives: no "which file", "which method", or "which pull request"
 questions. State each case in at most four lines, so reading it is quick. Each
 can be answered in one to three sentences. No recall trivia and no yes/no
 questions. For each question give the answer key and its evidence as

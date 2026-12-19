@@ -45,4 +45,4 @@ Never decide an item with an agent's own choice; `decide` records what the user 
 
 ## Not included
 
-These parts of the personal plugin this was ported from are left out: a monitor that marks cards stale, merge request links and the "Looks good, ship" answer that authorized a merge, architecture-decision-record links on reviews, a sidebar roster of threads that need attention, and a focus-session planner.
+These parts of the personal plugin this was ported from are left out: a monitor that marks cards stale, pull request links and the "Looks good, ship" answer that authorized a merge, architecture-decision-record links on reviews, a sidebar roster of threads that need attention, and a focus-session planner.

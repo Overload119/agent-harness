@@ -87,10 +87,10 @@ test("week-based goals of the old storage become Unowned goals, once; only the e
   expect(unowned.updatedAt).toBe("2026-12-08T22:53:18.788Z");
   expect(unowned.goals.map(goal => [goal.id, goal.text, goal.details, goal.lower, goal.status])).toEqual([
     ["g1", "Search", "  - Move customer search", false, "none"], ["g2", "Prompt library", "", false, "none"], ["g3", "Guardrails review", "", true, "none"]]);
-  // The old keys are gone, and the sources carry over with their revision.
+  // The old keys are gone, and the sources carry over with their revision; the old GitLab source becomes a GitLab code host.
   expect(await host.bb.storage.kv.list("goals")).toEqual([]);
   expect(await host.harness.behavior.callRpc("setupRead", {}) as SetupState).toEqual({ revision: 3,
-    sources: { bbProjectIds: ["proj_a"], gitlab: { host: "gitlab.example.com", repositories: ["group/app"] }, slack: null, guidance: "Read the dashboard" } });
+    sources: { bbProjectIds: ["proj_a"], codeHost: { kind: "gitlab", host: "gitlab.example.com", repositories: ["group/app"] }, slack: null, guidance: "Read the dashboard" } });
   // The schedule could not be read, so it is not touched, and the user is told why.
   expect(host.harness.inspection.logEntries.some(entry => entry.level === "warn" && entry.message.includes("could not pause automation auto_old")
     && entry.message.includes("not available in tests"))).toBe(true);
@@ -108,7 +108,7 @@ test("without a configured thread the newest saved week-based text is moved; an 
     await bb.storage.kv.set("goals:b", { threadId: "b", text: "- Newer", weekOf: "2026-12-14", timezone: "UTC", revision: 1, updatedAt: "2026-12-15T00:00:00Z" });
   });
   expect(list(await read(host), null).goals.map(goal => goal.text)).toEqual(["Newer"]);
-  expect(await host.harness.behavior.callRpc("setupRead", {})).toEqual({ revision: 0, sources: { bbProjectIds: [], gitlab: null, slack: null, guidance: "" } });
+  expect(await host.harness.behavior.callRpc("setupRead", {})).toEqual({ revision: 0, sources: { bbProjectIds: [], codeHost: null, slack: null, guidance: "" } });
   const empty = await setup(bb => bb.storage.kv.set("goals:c", { threadId: "c", text: "  ", weekOf: null, timezone: "UTC", revision: 0, updatedAt: null }));
   expect(list(await read(empty), null)).toEqual({ owner: null, revision: 0, updatedAt: null, goals: [] });
   expect(empty.harness.inspection.logEntries.some(entry => entry.level === "warn")).toBe(false);
@@ -208,12 +208,13 @@ test("CLI: goals get, set, assign and status are subcommands of bb agent-harness
 
 test("brief sources: preview and load change nothing; apply needs the current revision; the CLI shares the rules", async () => {
   const host = await setup();
-  const sources = { bbProjectIds: ["proj_a"], gitlab: { host: "gitlab.example.com", repositories: ["group/app"] }, slack: { workspace: "Team", channels: [] }, guidance: "" };
+  const sources = { bbProjectIds: ["proj_a"], codeHost: { kind: "github" as const, host: "github.example.com", repositories: ["org/app"] }, slack: { workspace: "Team", channels: [] }, guidance: "" };
   const preview = await host.harness.behavior.callRpc("setupPreview", { expectedRevision: 0, sources }) as { summary: string[] };
   expect(preview.summary[0]).toBe("BB projects: Project A.");
+  expect(preview.summary[1]).toBe("Code host: GitHub at github.example.com (org/app).");
   expect((await host.harness.behavior.callRpc("setupRead", {}) as SetupState).revision).toBe(0);
   await expect(host.harness.behavior.callRpc("setupApply", { expectedRevision: 0, sources: { ...sources, bbProjectIds: ["proj_missing"] } })).rejects.toThrow();
-  await expect(host.harness.behavior.callRpc("setupApply", { expectedRevision: 0, sources: { ...sources, gitlab: { host: "https://x", repositories: ["a/b"] } } })).rejects.toThrow("hostname");
+  await expect(host.harness.behavior.callRpc("setupApply", { expectedRevision: 0, sources: { ...sources, codeHost: { kind: "gitlab", host: "https://x", repositories: ["a/b"] } } })).rejects.toThrow("hostname");
   expect(await host.harness.behavior.callRpc("setupApply", { expectedRevision: 0, sources })).toEqual({ revision: 1, sources });
   await expect(host.harness.behavior.callRpc("setupApply", { expectedRevision: 0, sources })).rejects.toThrow("another window");
   const args = ["setup", "--sources", JSON.stringify({ ...sources, slack: null }), "--expected-revision", "1"];

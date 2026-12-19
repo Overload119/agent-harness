@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isGoalOwnerTitle } from "../threads-model";
 import { pluginDatabase } from "../database";
 import { pauseOldAutomation, runAutomation, type RunAutomation } from "./automation";
-import { assignSchema, defaultSources, parseGoals, saveSchema, setupInputSchema, sourcesSchema, statusSchema,
+import { assignSchema, CODE_HOST_LABELS, defaultSources, parseGoals, saveSchema, setupInputSchema, sourcesSchema, statusSchema, upgradeSources,
   type Goal, type GoalList, type Pm, type SetupInput, type SetupState, type Snapshot, type Sources, type Status } from "./contract";
 
 /** Unowned is stored as an empty owner, so it can be a primary key. */
@@ -97,7 +97,7 @@ export function createGoalsService(bb: BbPluginApi, { automation = runAutomation
     }
     if (oldSetup.success) {
       if (await bb.storage.kv.get(SETUP_KEY) === undefined) {
-        const sources = sourcesSchema.safeParse(oldSetup.data.configuration.sources);
+        const sources = sourcesSchema.safeParse(upgradeSources(oldSetup.data.configuration.sources));
         await bb.storage.kv.set(SETUP_KEY, { revision: sources.success ? oldSetup.data.revision : 0, sources: sources.success ? sources.data : defaultSources() });
       }
       // One attempt: the old setup is deleted below, so a failed pause is reported once and never retried.
@@ -223,9 +223,9 @@ export function createGoalsService(bb: BbPluginApi, { automation = runAutomation
     const { expectedRevision, sources } = setupInputSchema.parse(raw);
     if (expectedRevision !== (await readSetup()).revision) throw new Error("Brief sources changed in another window. Reload them before applying.");
     for (const projectId of sources.bbProjectIds) await bb.sdk.projects.get({ projectId });
-    if (sources.gitlab) {
-      if (!/^[a-zA-Z0-9.-]+(?::\d+)?$/.test(sources.gitlab.host)) throw new Error("GitLab host must be a hostname without a URL or credentials.");
-      if (!sources.gitlab.repositories.length || sources.gitlab.repositories.some(repo => !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repo))) throw new Error("Enter GitLab repositories as group/project paths.");
+    if (sources.codeHost) {
+      if (!/^[a-zA-Z0-9.-]+(?::\d+)?$/.test(sources.codeHost.host)) throw new Error("Code host must be a hostname without a URL or credentials.");
+      if (!sources.codeHost.repositories.length || sources.codeHost.repositories.some(repo => !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repo))) throw new Error("Enter repositories as owner/name paths.");
     }
     return sources;
   }
@@ -234,7 +234,7 @@ export function createGoalsService(bb: BbPluginApi, { automation = runAutomation
     const projects = await Promise.all(sources.bbProjectIds.map(async projectId => (await bb.sdk.projects.get({ projectId })).name));
     return { sources, summary: [
       `BB projects: ${projects.join(", ") || "none"}.`,
-      `GitLab: ${sources.gitlab ? `${sources.gitlab.host}/${sources.gitlab.repositories.join(", ")}` : "off"}.`,
+      `Code host: ${sources.codeHost ? `${CODE_HOST_LABELS[sources.codeHost.kind]} at ${sources.codeHost.host} (${sources.codeHost.repositories.join(", ")})` : "off"}.`,
       `Slack: ${sources.slack ? `${sources.slack.workspace} (${sources.slack.channels.join(", ") || "all accessible channels"})` : "off"}.`,
       ...(sources.guidance ? [`Additional evidence guidance: ${sources.guidance}`] : []),
       "A brief runs only when you ask for one. It checks access with the agent's own connected tools; setup reads no credentials.",

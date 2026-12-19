@@ -798,7 +798,7 @@ test("an answer has no length limit of ours: 50,000 characters are stored and se
   } finally { await harness.lifecycle.dispose(); }
 });
 
-test("a product review has no ship answer: Looks good only closes it, and nothing takes a ship or merge request input", async () => {
+test("a product review has no ship answer: Looks good only closes it, and nothing takes a ship or pull request input", async () => {
   const { bb, harness, sent, images } = host();
   images.set("/tmp/rows.png", { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]), modifiedAtMs: Date.now() });
   try {
@@ -808,10 +808,10 @@ test("a product review has no ship answer: Looks good only closes it, and nothin
     const steps = ["--review-url", "https://staging.example.com/search", "--review-where", "staging, signed in as the test admin",
       "--review-step", "Search for invoices; each result shows a reason that names a field.", "--proof-screenshot", "/tmp/rows.png", ...REASONS];
 
-    // No merge request is recorded with a review.
-    expect((await run(["add", "--question", "Reasons on search results", ...steps, "--review-mr", "https://git.example.com/merge_requests/1"], "worker")).exitCode).not.toBe(0);
+    // No pull request is recorded with a review.
+    expect((await run(["add", "--question", "Reasons on search results", ...steps, "--review-pr", "https://git.example.com/org/app/pull/1"], "worker")).exitCode).not.toBe(0);
     const review = JSON.parse((await run(["add", "--question", "Reasons on search results", ...steps, "--json"], "worker")).stdout) as Decision;
-    expect(review.review).not.toHaveProperty("mr");
+    expect(review.review).not.toHaveProperty("pullRequest");
 
     // The answer input has no ship field, and the CLI has no --ship.
     await expect(call("decideDecision", { id: review.id, answer: "Looks good", decidedBy: "user", ship: true })).rejects.toThrow();
@@ -823,7 +823,7 @@ test("a product review has no ship answer: Looks good only closes it, and nothin
     expect(decided).toMatchObject({ status: "decided", delivered: true, answer: "Looks good\n\nFeedback: Nice copy." });
     expect(decided).not.toHaveProperty("shipMr");
     expect(sent.at(-1)!.text).toStartWith(`[Product review ${review.id} answered by the user]\nReviewed: Reasons on search results\nLink: https://staging.example.com/search\nResult: Looks good\n\nFeedback: Nice copy.`);
-    expect(sent.at(-1)!.text).not.toMatch(/ship|merge request/i);
+    expect(sent.at(-1)!.text).not.toMatch(/ship|pull request/i);
     expect((await run(["show", review.id])).stdout).toContain("  decided: Looks good\n\nFeedback: Nice copy.");
   } finally { await harness.lifecycle.dispose(); }
 });

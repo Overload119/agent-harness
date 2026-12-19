@@ -14,7 +14,7 @@ generation service, and do not build a separate page.
 After reading it, the user knows what the parts are, how they connect, and how
 one real case moves through them. That is enough to attempt the understanding
 task. It is a map, not a reference. Size it to the subject: a 50-line script
-needs the model, one map, and one case; a large merge request needs all five
+needs the model, one map, and one case; a large pull request needs all five
 parts below. Keep the read under 10 minutes and leave edge cases to the
 questions.
 
@@ -48,7 +48,7 @@ After this session you can: <the understanding task>.
 
 **<What is specific to this subject>**
 
-<a merge request: what changed and why. An error: where it fails and what triggers it. A codebase area: a table of path and responsibility.>
+<a pull request: what changed and why. An error: where it fails and what triggers it. A codebase area: a table of path and responsibility.>
 
 **Terms**
 
@@ -96,7 +96,7 @@ the others do not.
 | Subject | Figure 1: the map | Figure 2: the case | Figure 3, when it helps |
 | --- | --- | --- | --- |
 | Codebase area | Lifecycle of the parts; its steps follow the case | CodeTour of the two or three places that decide the case | Mermaid for a state machine or a data model, when the subject has one |
-| Merge request | CodeMap with `before` and `after` | Lifecycle of the new behavior on one real input | none; show the lines that matter in a `diff` fenced block in the message |
+| Pull request | CodeMap with `before` and `after` | Lifecycle of the new behavior on one real input | none; show the lines that matter in a `diff` fenced block in the message |
 | Error | Lifecycle of the failing path, with the failing step marked `failure: true` | CodeTour from the trigger to the failing line | none |
 
 When the map is a Lifecycle whose steps already follow the case, do not draw a

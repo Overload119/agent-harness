@@ -24,7 +24,7 @@ Open **Goals** in BB's navigation rail. The rail lists **All goals**, **Unowned*
 
 ## Brief sources
 
-Settings → Agent Harness → **Brief sources** (or `bb agent-harness setup` in a BB thread) chooses where a brief may look for evidence: BB projects, a GitLab host and repositories, a Slack workspace and channels, and free-text guidance. Review shows a summary; nothing is saved until **Apply**, and the revision rejects a stale form. Setup reads no credentials; a brief checks access with the agent's own connected tools.
+Settings → Agent Harness → **Brief sources** (or `bb agent-harness setup` in a BB thread) chooses where a brief may look for evidence: BB projects, a code host (GitHub or GitLab, with its host and repositories), a Slack workspace and channels, and free-text guidance. Review shows a summary; nothing is saved until **Apply**, and the revision rejects a stale form. Setup reads no credentials; a brief checks access with the agent's own connected tools.
 
 ## CLI and RPC
 
