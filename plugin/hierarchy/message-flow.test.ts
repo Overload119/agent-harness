@@ -201,3 +201,26 @@ test("the view's read returns the cached graph, and no graph at all never fails 
     await harness.lifecycle.dispose();
   }
 });
+
+test("the message flow job reads no thread events while the Decisions tab is turned off, and starts when it is turned on", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "agent-harness", sdk: {
+    threads: { list: (async () => []) as never },
+  } as never });
+  await plugin(bb);
+  await harness.behavior.setSettings({ decisions: false });
+  // Off at start: a restart with the setting off waits before its first run, so it saves no progress.
+  const restarted = await harness.lifecycle.reload(plugin);
+  const run = restarted.harness.behavior.runService("message-flow");
+  const ran = async () => await restarted.bb.storage.kv.get(FLOW_STATE_KEY) !== undefined;
+  try {
+    await Bun.sleep(50);
+    expect(await ran()).toBe(false);
+    await restarted.harness.behavior.setSettings({ decisions: true });
+    for (let tries = 0; tries < 100 && !await ran(); tries++) await Bun.sleep(10);
+    expect(await ran()).toBe(true);
+  } finally {
+    run.controller.abort();
+    await run.done;
+    await restarted.harness.lifecycle.dispose();
+  }
+});

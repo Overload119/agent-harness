@@ -29,8 +29,11 @@ export async function registerAgentHarness(bb: BbPluginApi) {
       default: true,
     },
   });
-  let enabled = (await settings.get()).standingInstructions;
-  settings.onChange(next => { enabled = next.standingInstructions; });
+  const initial = await settings.get();
+  let enabled = initial.standingInstructions;
+  // The Hierarchy view and its message graph live in the Decisions tab, so the message flow job waits while it is off.
+  const messageFlow = messageFlowHandlers(bb, initial.decisions !== false);
+  settings.onChange(next => { enabled = next.standingInstructions; messageFlow.setEnabled(next.decisions !== false); });
 
   const goals = createGoalsService(bb);
   // A failed migration keeps the old data, so the next start tries again; it does not stop the plugin.
@@ -67,7 +70,7 @@ export async function registerAgentHarness(bb: BbPluginApi) {
     restoreQuestion: ({ sourceThreadId, threadId }) => setQuestionArchived(bb.sdk, sourceThreadId, threadId, false),
     threadStoragePage: ({ threadId, file }) => readStoragePage(bb.sdk, threadId, file),
     ...replies,
-    ...messageFlowHandlers(bb),
+    ...messageFlow.handlers,
     ...decisions.handlers,
     ...threadSearch.handlers,
   }, { experimental_discoverable: true, experimental_description: "Agent Harness side chats, goals, thread search, and the decisions and product reviews that wait on the user (decisions, addDecision, setDecisionBrief, decideDecision, withdrawDecision)." });

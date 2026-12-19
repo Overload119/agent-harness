@@ -145,7 +145,13 @@ export async function syncMessageFlow(deps: FlowDeps, now: number, signal: Abort
 }
 
 /** Registers the background job and returns the RPC handler that reads its last graph. */
-export function messageFlowHandlers(bb: BbPluginApi) {
+/**
+ * The message flow job and the `messageFlow` RPC. The Hierarchy view lives in the Decisions tab, so the job reads no
+ * thread events while that tab is turned off: `setEnabled(false)` makes it wait, and `setEnabled(true)` wakes it.
+ */
+export function messageFlowHandlers(bb: BbPluginApi, enabledAtStart: boolean) {
+  let enabled = enabledAtStart;
+  let wake: (() => void) | null = null;
   /** The last graph this server process published or read, served if the saved one is damaged. */
   let lastGood: FlowSnapshot | null = null;
   const deps: FlowDeps = {
@@ -164,6 +170,11 @@ export function messageFlowHandlers(bb: BbPluginApi) {
   bb.background.service("message-flow", {
     async start(signal) {
       while (!signal.aborted) {
+        if (!enabled) {
+          await new Promise<void>(resolve => { wake = resolve; signal.addEventListener("abort", () => resolve(), { once: true }); });
+          wake = null;
+          continue;
+        }
         let waiting = 0;
         try {
           const result = await syncMessageFlow(deps, Date.now(), signal);
@@ -177,11 +188,15 @@ export function messageFlowHandlers(bb: BbPluginApi) {
       }
     },
   });
-  return {
+  const handlers = {
     messageFlow: async () => {
       const saved = flowSnapshotSchema.safeParse(await bb.storage.kv.get(FLOW_SNAPSHOT_KEY).catch(() => undefined));
       if (saved.success) lastGood = saved.data;
       return { snapshot: lastGood };
     },
+  };
+  return {
+    handlers,
+    setEnabled(next: boolean) { enabled = next; if (next) wake?.(); },
   };
 }
