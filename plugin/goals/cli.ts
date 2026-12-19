@@ -1,10 +1,12 @@
-import { cliCommand, defineCli, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { cliCommand, defineCli, type BbPluginApi, type PluginCliCommand } from "@get-bb/plugin-sdk";
 import { configurationSchema } from "./contract";
 import type { GoalsService } from "./service";
 
-export function registerHarnessCli(bb: BbPluginApi, goals: GoalsService) {
-  bb.cli.register(defineCli({ name: "agent-harness", summary: "Configure Agent Harness and manage saved weekly goals",
+/** BB allows one command per plugin, so other features add their subcommands through `extra`, for example `spoiler check`. */
+export function registerHarnessCli(bb: BbPluginApi, goals: GoalsService, extra: Record<string, PluginCliCommand> = {}) {
+  bb.cli.register(defineCli({ name: "agent-harness", summary: "Configure Agent Harness, manage saved weekly goals, and check spoiler blocks",
     commands: {
+      ...extra,
       setup: cliCommand({ summary: "Open setup in a BB thread, or preview/apply explicit JSON configuration",
         options: {
           thread: { type: "string", description: "Thread where the setup form opens; defaults to the invoking thread" },

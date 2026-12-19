@@ -1,6 +1,6 @@
 ---
 name: explain-inline
-description: Explain code, changes, errors, or workflows visually in chat with a reusable component library (animated lifecycle, code map, code tour, Mermaid diagrams, charts) that follows the BB theme. Use for /explain-inline or a visual walkthrough. Includes its complete offline renderer in this file. Do not use for a one-line answer, a quiz session, or publishing a hosted page.
+description: Explain code, changes, errors, or workflows visually in chat with a reusable component library (animated lifecycle, code map, code tour, Mermaid diagrams with PNG export, charts) that follows the BB theme and checks that each figure fits the chat. Use for /explain-inline or a visual walkthrough. Includes its complete offline renderer in this file. Do not use for a one-line answer, a quiz session, or publishing a hosted page.
 ---
 
 # Explain inline
@@ -86,6 +86,28 @@ Other Mermaid types that Pele 1.13.0 parses (for example `gitGraph`, `timeline`,
 `gantt`, `mindmap`, `xychart-beta`) also render, but only the five above are
 covered by this skill's tests. Verify any other type in a browser before showing
 it. Keep a diagram under about 12 nodes; split a larger one by question.
+
+A `flowchart` is for decisions. Use one only when at least one node is a
+condition that picks the next step. Boxes joined by arrows with no decision are
+not a flowchart: another component shows the same thing with larger text,
+because a wide flowchart is scaled down to fit and the others are not.
+
+| The boxes and arrows would show | Use instead |
+| --- | --- |
+| Steps in order, with no branch | Steps, or a numbered list in the reply |
+| One thing that passes through several parts | Lifecycle |
+| Which part calls or feeds which, or which code lives where | CodeMap |
+| The same parts before and after a change | CodeMap with `before` and `after`, or a table |
+| Messages back and forth between actors | `sequenceDiagram` |
+| Options, or cases, compared on the same points | A Markdown table in the reply |
+
+A box label names a thing or an action in a few words. It is not a sentence.
+Put the explanation in the caption, the step, or the reply text.
+
+Each Mermaid diagram has a **Get PNG** button. BB's chat frame cannot download
+files, so the button shows the diagram as a full-size PNG image in place, in the
+current light or dark colours; the reader right-clicks it and chooses Save Image
+As… or Copy Image. Lifecycle and CodeMap have no PNG button.
 
 ### Diffs
 
@@ -190,12 +212,93 @@ if (template.split(marker).length !== 2) throw new Error("Expected one data mark
 const html = template.replace(marker, () => json);
 if (new TextEncoder().encode(html).length >= 5 * 1024 * 1024) throw new Error("Page exceeds 5 MiB");
 await Bun.write(outputFile, html);
+// Fit check, measured at the 710px chat column. Code is never scaled, so a long line is cut at
+// the right edge. Pele shrinks a wide Mermaid drawing, and a left-to-right flowchart past four
+// nodes gets too wide. The page is written either way; exit code 4 means "change the source".
+const problems: string[] = [];
+const visit = (c: any) => {
+  if (!c || typeof c !== "object") return;
+  if (c.type === "TourStop") {
+    const max = c.before !== undefined ? 40 : 85;
+    for (const [field, value] of [["code", c.code], ["before", c.before]]) {
+      if (typeof value !== "string") continue;
+      value.split("\n").forEach((line: string, i: number) => {
+        if (line.length > max) problems.push(`${c.title ?? "TourStop"}: ${field} line ${i + 1} has ${line.length} characters, ${max} fit`);
+      });
+    }
+  }
+  if (c.type === "Mermaid" && typeof c.chart === "string" && /^\s*(flowchart|graph)\s+(LR|RL)\b/.test(c.chart)) {
+    const ids = new Set(c.chart.split("\n").slice(1).flatMap((line: string) =>
+      line.split(/<?[-=.]{2,}>?(?:\|[^|]*\|)?/).map(part => part.trim().match(/^([A-Za-z_]\w*)/)?.[1]).filter(Boolean)));
+    if (ids.size > 4) problems.push(`${c.title ?? "Mermaid"}: flowchart LR with ${ids.size} nodes shrinks its text; use flowchart TD`);
+  }
+  (Array.isArray(c.children) ? c.children : []).forEach(visit);
+};
+data.components.forEach(visit);
+for (const problem of problems) console.error("render: does not fit the chat: " + problem);
+if (problems.length) process.exit(4);
 ```
 
-Run `bun render.ts <skillFile> <input.json> <output.html>`. Inspect the result in
-an available normal browser or browser test tool. Confirm controls work, arrows
-connect the intended parts, and no `Could not render` error appears. Test a
-narrow width for large maps.
+Run `bun render.ts <skillFile> <input.json> <output.html>`.
+
+| Exit code | Meaning | What to do |
+| --- | --- | --- |
+| 0 | The page is written, and the static check found nothing | Inspect it, then show it |
+| 1 | Wrong arguments, or the JSON or a component is invalid | Read the error, fix the input, and render again |
+| 4 | The page is written, but part of it does not fit the chat | Change the source as "When a figure does not fit" says, and render again |
+
+Exit code 4 prints each problem on the error stream, for example
+`render: does not fit the chat: Retry: code line 3 has 112 characters, 85 fit`.
+Do not show a page that exits with code 4 while a change to the source can
+still fix it.
+
+The static check sees code line lengths and left-to-right flowcharts. It cannot
+see how wide Pele draws a diagram. Inspect the result in an available normal
+browser or browser test tool at 710px wide. Confirm controls work, arrows
+connect the intended parts, and no `Could not render` error appears. Once the
+page has rendered (`<html data-ready="true">`), `<html data-fit>` is `ok` or
+`problems`, and `window.explainFit` lists each problem, such as a Mermaid
+diagram whose text is under 9px. Test a narrow width for large maps.
+
+## Fit the chat
+
+The frame is about 710px wide on desktop and about 360px on a phone. A tall page
+scrolls inside the frame. Put one to three components on a page. For a longer
+explanation, render several pages and put each directive where it belongs in the
+reply, with the connecting prose between them.
+
+Pele scales a Mermaid drawing down to the column's width; it does not scale by
+height. The labels shrink with the drawing, and under 9px they are too small to
+read. Code is never scaled: a line that is too long is cut at the right edge,
+and the reader must scroll sideways to read its end. Lifecycle and CodeMap are
+laid out in HTML and wrap instead of shrinking.
+
+These sizes were measured with this page at 710px:
+
+| Component | Fits |
+| --- | --- |
+| `flowchart TD` | Any height. Side by side: 4 nodes with labels of at most 15 characters, or 3 with at most 25. 5 side by side shrink the text to about 12px. |
+| `flowchart LR` | 3 nodes with labels of at most 20 characters, or 4 with at most 12. Otherwise use `flowchart TD`. |
+| `sequenceDiagram` | 5 participants and 12 messages with labels of about 35 characters stay at full size. |
+| `stateDiagram-v2`, `erDiagram` | 5 states, or 5 entities with 5 fields each, stay at full size. |
+| CodeTour | Lines of at most 85 characters. A stop with `before` shows two columns of at most 40 characters; for longer lines show the change as a `diff` block in the reply. Keep each stop to about 12 lines. |
+
+### When a figure does not fit
+
+Do not shrink it and do not send it as it is. Change the source:
+
+- **Split it by behavior.** Two small diagrams on two pages, each with its own
+  sentence in the reply, read better than one large diagram. A natural cut is a
+  decision: the path up to it, then one page per outcome.
+- **Shorten the labels.** Name the thing or the action, and move the reason to
+  the caption or the reply. Keep a real name whole. Break a label that must stay
+  long with `<br/>`.
+- **Pick another component.** A `flowchart` with no decision has a better form
+  in the table under "Mermaid diagram types". A left-to-right chain becomes
+  `flowchart TD` or a Lifecycle.
+- **Choose the code excerpt.** Show the lines that decide, not the whole method.
+  When one line is too long, replace a part of it that does not matter with
+  `...` and keep the part that decides. Never change code in any other way.
 
 ## Show in chat
 
@@ -384,6 +487,10 @@ button.gx-node:hover{border-color:var(--ex-line)}
 .mermaid-box{overflow:auto}
 .mermaid-box{--pele-bg:transparent;--pele-fg:var(--ex-fg);--pele-muted:var(--ex-muted-fg);--pele-line:var(--ex-line);--pele-surface:var(--ex-card);--pele-surface-alt:var(--ex-fill);--pele-border:var(--ex-border);--pele-accent:var(--ex-brand);--pele-error:var(--ex-danger);--pele-critical:var(--ex-danger);--pele-font:var(--ex-sans);--pele-font-mono:var(--ex-mono);--pele-radius:6px;--pele-series-1:var(--chart-1,var(--ex-brand));--pele-series-2:var(--chart-2,var(--ex-success));--pele-series-3:var(--chart-3,var(--ex-warning));--pele-series-4:var(--chart-4,var(--ex-danger));--pele-series-5:var(--chart-5,var(--ex-muted-fg));--pele-series-6:var(--chart-6,var(--ex-line))}
 .mermaid-box svg{display:block;margin:0 auto}
+.mermaid-tools{margin-top:6px}
+.mermaid-png{text-align:center}
+.mermaid-png img{display:block;width:auto;height:auto;max-width:100%;max-height:640px;margin:0 auto}
+.mermaid-png p{margin:10px 0 0;color:var(--ex-muted-fg);font-size:12px}
 .disclosure{margin-top:6px;font-size:12px;color:var(--ex-muted-fg)}
 .disclosure[open] summary{margin-bottom:6px}
 
@@ -644,10 +751,91 @@ table{border-collapse:collapse;font-size:12px}th,td{padding:2px 14px 2px 0;text-
 
   renderers.Mermaid = (d) => {
     const n = section(d), box = make('div', null, 'panel mermaid-box'), target = make('div', null, 'mermaid-target'), source = make('details', null, 'disclosure');
-    text(d.chart, 'Mermaid.chart'); box.append(target); source.append(make('summary', 'Mermaid source'), code(d.chart)); n.append(box, source);
-    pending.push(() => { try { window.pele.mount(target, d.chart, { onError: e => error(box, e) }); } catch (e) { error(box, e); } if (!target.querySelector('svg') && !box.querySelector('[role=alert]')) error(box, new Error('Mermaid produced no diagram')); });
+    const png = make('div', null, 'panel mermaid-png'), tools = make('div', null, 'controls mermaid-tools'); png.hidden = true;
+    text(d.chart, 'Mermaid.chart'); box.append(target); source.append(make('summary', 'Mermaid source'), code(d.chart)); n.append(box, png, tools, source);
+    pending.push(() => {
+      try { window.pele.mount(target, d.chart, { onError: e => error(box, e) }); } catch (e) { error(box, e); }
+      const svg = target.querySelector(':scope > svg');
+      if (!svg && !box.querySelector('[role=alert]')) error(box, new Error('Mermaid produced no diagram'));
+      if (svg) tools.append(pngButton(svg, box, png));
+    });
     return n;
   };
+
+  // "Get PNG". BB's chat frame is sandboxed without allow-downloads, so a page cannot download a
+  // file. The host's own image menu can (Save Image As…, Copy Image), so the button shows the
+  // diagram as a PNG image for that menu. The image is the SVG's own viewBox size at 2x, not the
+  // scaled-down picture on screen. The SVG reads its colours from CSS variables that an SVG drawn
+  // as an image cannot see, so every element's computed colours and fonts are copied onto a clone
+  // first. Chromium drops a right-click image URL longer than about 2 MB, so a larger PNG is drawn
+  // again at 1.5x, then 1x.
+  const PNG_PROPS = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'opacity', 'color', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'word-spacing', 'text-anchor', 'dominant-baseline', 'alignment-baseline', 'baseline-shift', 'text-decoration', 'visibility', 'display', 'paint-order', 'stop-color', 'stop-opacity'];
+  const PNG_SCALES = [2, 1.5, 1], PNG_MAX_URL = 1900000, PNG_MAX_SIDE = 8192, PNG_PAD = 24;
+  function inlineStyles(from, to) {
+    const computed = window.getComputedStyle(from); let style = '';
+    PNG_PROPS.forEach(name => { const value = computed.getPropertyValue(name); if (value) style += name + ':' + value + ';'; });
+    to.setAttribute('style', style);
+    for (let i = 0; i < from.children.length; i++) inlineStyles(from.children[i], to.children[i]);
+  }
+  function pageBackground() {
+    const probe = make('div'); probe.style.background = 'var(--ex-bg)'; document.body.append(probe);
+    const color = window.getComputedStyle(probe).backgroundColor; probe.remove();
+    return color;
+  }
+  async function diagramPng(svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal, width = box && box.width || svg.getBBox().width, height = box && box.height || svg.getBBox().height;
+    const copy = svg.cloneNode(true); inlineStyles(svg, copy); copy.querySelectorAll('style').forEach(sheet => sheet.remove());
+    copy.setAttribute('width', width); copy.setAttribute('height', height);
+    const picture = new window.Image();
+    picture.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new window.XMLSerializer().serializeToString(copy));
+    await picture.decode();
+    const background = pageBackground();
+    for (const scale of PNG_SCALES) {
+      const canvas = make('canvas'); canvas.width = Math.round((width + 2 * PNG_PAD) * scale); canvas.height = Math.round((height + 2 * PNG_PAD) * scale);
+      if (Math.max(canvas.width, canvas.height) > PNG_MAX_SIDE) continue;
+      const context = canvas.getContext('2d'); context.fillStyle = background; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(picture, PNG_PAD * scale, PNG_PAD * scale, width * scale, height * scale);
+      const url = canvas.toDataURL('image/png');
+      if (url.length <= PNG_MAX_URL) return { url, width: canvas.width, height: canvas.height };
+    }
+    throw new Error('the diagram is too large for one image');
+  }
+  function pngButton(svg, box, view) {
+    const label = 'Get PNG', b = button(label, async () => {
+      if (!view.hidden) { view.hidden = true; box.hidden = false; b.textContent = label; return; }
+      b.disabled = true; b.textContent = 'Making PNG…';
+      try {
+        const png = await diagramPng(svg), image = make('img');
+        image.src = png.url; image.alt = 'Full-size PNG of this diagram';
+        view.replaceChildren(image, make('p', 'Full-size PNG, ' + png.width + ' × ' + png.height + ' px. Right-click the image, then choose Save Image As… or Copy Image.'));
+        box.hidden = true; view.hidden = false; b.textContent = 'Back to diagram';
+      } catch (e) {
+        view.replaceChildren(make('p', 'Could not make a PNG: ' + (e?.message ?? e))); view.hidden = false; b.textContent = label;
+      } finally { b.disabled = false; }
+    }, 'btn');
+    b.title = 'Show this diagram as a full-size PNG that you can save or copy';
+    return b;
+  }
+
+  // Fit report for an agent that opens the page in a browser at the chat width (about 710px).
+  // Pele scales a wide diagram down to the column, and its labels shrink with it; under 9px they
+  // are too small to read. Tall diagrams are not scaled. data-fit is "ok" or "problems", and
+  // window.explainFit lists each problem.
+  function fitReport() {
+    const problems = [];
+    document.querySelectorAll('.mermaid-target > svg').forEach((svg, index) => {
+      const box = svg.viewBox && svg.viewBox.baseVal, shown = svg.getBoundingClientRect().width;
+      const sizes = [...svg.querySelectorAll('text')].map(t => parseFloat(window.getComputedStyle(t).fontSize)).filter(size => size > 0);
+      if (!box || !box.width || !shown || !sizes.length) return;
+      const smallest = Math.min(...sizes) * Math.min(1, shown / box.width);
+      if (smallest < 9) problems.push('Mermaid diagram ' + (index + 1) + ': text is ' + smallest.toFixed(1) + 'px, under 9px: the ' + Math.round(box.width) + 'px-wide drawing is shown at ' + Math.round(100 * shown / box.width) + '%');
+    });
+    document.querySelectorAll('pre').forEach(pre => {
+      if (pre.clientWidth && pre.scrollWidth > pre.clientWidth + 1) problems.push('code is cut at the right edge by ' + (pre.scrollWidth - pre.clientWidth) + 'px: ' + JSON.stringify(pre.textContent.split('\n').reduce((a, b) => b.length > a.length ? b : a, '').slice(0, 60)));
+    });
+    window.explainFit = problems;
+    document.documentElement.dataset.fit = problems.length ? 'problems' : 'ok';
+  }
 
   function render(d, depth = 0) { assert(depth < 8, 'Component nesting limit reached'); assert(d && typeof d === 'object' && Object.hasOwn(renderers, d.type), 'Unknown component: ' + d?.type + '. Available: ' + Object.keys(renderers).join(', ')); return renderers[d.type](d, depth); }
   const pending = [];
@@ -659,12 +847,14 @@ table{border-collapse:collapse;font-size:12px}th,td{padding:2px 14px 2px 0;text-
       const blocks = list(data.components, 'components', 50);
       if (data.title) { document.title = data.title; root.setAttribute('aria-label', data.title); }
       for (const block of blocks) { try { root.append(render(block)); } catch (e) { error(root, e); } }
-      if (pending.length) {
+      // A test page may supply window.pele itself; a real page always loads the embedded bundle.
+      if (pending.length && !window.pele) {
         const bytes = Uint8Array.from(window.atob(document.getElementById('pele-bundle').textContent.trim()), c => c.charCodeAt(0));
         const source = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
         const script = document.createElement('script'); script.textContent = source; document.head.append(script);
-        for (const mount of pending) mount();
       }
+      for (const mount of pending) mount();
+      fitReport();
       document.documentElement.dataset.ready = 'true';
     } catch (e) { error(root, e); document.documentElement.dataset.ready = 'error'; }
   }

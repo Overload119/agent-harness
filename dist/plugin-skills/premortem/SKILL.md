@@ -47,6 +47,51 @@ know it is happening, how we recover, and whether to send more code.
    request limits) in the code, config, or vendor documentation. Do not guess
    a limit that can be checked.
 
+## Code that runs in a new app
+
+Apply this section when the change makes existing code run in an app or
+service where it did not run before: a job, schedule, worker, or mailer that
+moves, or one that a second app starts to call.
+
+The diff shows moved code as unchanged, but the app around it changes. Treat
+every line that will run in the new app as new code, including the code it
+calls. A comparison of the two apps' results can show no difference while calls
+that the diff did not touch hang in the new app, because only the old app could
+reach their target.
+
+1. List what runs in the new app for the first time, with `file:line`: each
+   job, schedule entry, mailer, and outbound call. For each outbound call, name
+   the client, where the new app configures it, and its timeout.
+2. Check each item against what differs between the two apps. Read the
+   differences in the code and config; do not assume them. Check at least:
+   - **Calls between the apps or to other services.** Which app configures the
+     client, its authentication, its gateway or network route, and its timeout.
+   - **Caches and stores.** Caches, rate-limit counters, and job locks that live
+     in a per-app store start empty in the new app.
+   - **Queues and schedules.** A job sent to a queue that the new app's workers
+     do not read never runs. Check queue lists, routing rules, and cron
+     schedules.
+   - **Databases.** Which connections each app has, and which it lacks.
+   - **Credentials and environment.** Secrets and environment variables are
+     often per app.
+   - **Mail and notifications.** Recipient rules, allow lists, and delivery
+     settings may differ.
+   - **Feature flags.** Check that the flag gates the path in the new app, under
+     the name the new app registers.
+   - **Shared files.** Symlinked or shared files change both apps at once.
+3. Require one real run of the moved code inside the new app before the switch:
+   a canary (one workspace, account, or tenant), a staff sandbox, or one real
+   job. A comparison of the two apps' results does not count, because it runs
+   only the paths that the comparison computes. Say which items from step 1 the
+   run reaches, and put the others under "Not checked".
+4. Give the run a detection signal and a rollback step, like any failure: what
+   shows that an item hung or failed, the limit that counts as failed (for
+   example, a job that runs longer than its normal time), and the exact step
+   that returns the work to the old app.
+
+When no real run is possible before the switch, the verdict cannot be "ship as
+is". Say what blocks the run and which change would allow it.
+
 ## Verify
 
 - Reproduce the top two candidates where possible: on a devbox, in a local
@@ -88,7 +133,7 @@ For each failure:
 - **Recovery:** the exact step: flag off, revert, re-run a job, a data fix, or
   "none needed." State what the step leaves behind.
 - **Code change:** send now, follow up only if the signal fires, or none.
-  Give the reason and a rough size.
+  Give the reason and a rough size: lines changed and merge or pull requests.
 - **Limit:** anything not checked that could change the entry.
 
 ## Output

@@ -78,6 +78,14 @@ test("question RPC preserves fork context and lifecycle; invalid sources do not 
     }
     expect(harness.inspection.sdk.callsTo("threads.fork")).toHaveLength(1);
     await expect(harness.behavior.callRpc("newQuestion", { sourceThreadId: "" })).rejects.toThrow();
+    // A first message travels with the fork as its input, so it starts the first turn instead of queueing behind setup.
+    source = makeThreadResponse({ id: "main", environmentId: "workspace" });
+    await harness.behavior.callRpc("newQuestion", { sourceThreadId: "main", firstMessage: "Why does this fail?" });
+    expect(harness.inspection.sdk.callsTo("threads.fork")[1]).toEqual([expect.objectContaining({
+      input: [{ type: "text", text: "Why does this fail?", mentions: [] }],
+    })]);
+    await expect(harness.behavior.callRpc("newQuestion", { sourceThreadId: "main", firstMessage: "  " })).rejects.toThrow();
+    expect(harness.inspection.sdk.callsTo("threads.fork")).toHaveLength(2);
   } finally { await harness.lifecycle.dispose(); }
 });
 
@@ -101,7 +109,7 @@ test("lists old and new side chats by original local question; isolates unrelate
       { threadId: "extracted", question: "Original extracted?", error: null },
       { threadId: "broken", question: null, error: "Could not load this question." },
     ], nextOffset: null });
-    expect(harness.inspection.sdk.callsTo("threads.list")[0]).toEqual([{
+    expect(harness.inspection.sdk.callsTo("threads.list").find(([input]) => (input as { originKind?: string }).originKind === "fork")).toEqual([{
       sourceThreadId: "main", originKind: "fork", includeHidden: true, archived: false, limit: 21, offset: 0,
     }]);
     expect(harness.inspection.sdk.callsTo("threads.events.list")).toHaveLength(4);

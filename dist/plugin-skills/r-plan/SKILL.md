@@ -66,7 +66,7 @@ If required evidence is inaccessible, state what was checked and surface the mis
 
 - Restate the goal in plain language.
 - Name the narrowest useful outcome that satisfies the request.
-- Classify the scope as small, medium, or large, honoring an explicit user-provided size or making a best judgment otherwise.
+- Classify the scope as small, medium, or large, honoring an explicit user-provided size or making a best judgment otherwise. State the size as figures: lines changed by order of magnitude (tens, hundreds, thousands), the number of merge or pull requests, and the number of review steps for the user. Do not give a duration.
 - Identify assumptions, constraints, genuine external dependencies, risks, and decisions that materially change the implementation or verification strategy.
 - Remove unnecessary work and separate required work from optional enhancements.
 - Infer safe defaults from the request and researched repository context.

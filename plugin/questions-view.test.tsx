@@ -57,9 +57,16 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
     const selected = () => window.document.querySelector('[data-testid="bb-thread-chat"]')?.getAttribute("data-thread-id");
     const button = (text: string) => [...window.document.querySelectorAll("button")].find(node =>
       (node.querySelector(".questions-label")?.textContent ?? node.textContent) === text)!;
+    const newChat = () => window.document.querySelector<HTMLButtonElement>('button[aria-label="New chat"]')!;
+    // The "Side chats" heading row: the caret button with the name and count, then the small + button.
+    const sideChatsHeading = () => window.document.querySelector<HTMLButtonElement>(".questions-panel > .questions-toolbar > .questions-section-heading")!;
+    const list = () => window.document.querySelector("nav.questions-list");
     try {
       await act(async () => {});
       expect(selected()).toBe("two");
+      // Every chat is loaded, so the heading shows how many there are.
+      expect(sideChatsHeading().textContent).toBe("Side chats2");
+      expect(newChat().title).toBe("New chat");
       await act(async () => button("Why does this fail?").click());
       expect(selected()).toBe("one");
       const initialRows = rows;
@@ -77,7 +84,7 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
       expect(selected()).toBe("one");
       expect(window.document.querySelector('[role="alert"]')?.textContent).toContain("Disconnected");
       failList = false;
-      await act(async () => { button("+ New chat").click(); button("+ New chat").click(); });
+      await act(async () => { newChat().click(); newChat().click(); });
       expect(slot.inspection.sdkCalls.filter(call => call.method === "threads.spawn" || call.method === "threads.fork")).toHaveLength(0);
       expect(window.document.querySelectorAll('[aria-label="Discard unsent question"]')).toHaveLength(1);
       sequence = 19; // The main thread advances before the first send.
@@ -102,7 +109,56 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
       await act(async () => button("New question").click());
       expect(selected()).toBe("three");
       expect(slot.inspection.navigateCalls).toEqual([]);
-    } finally { await act(async () => slot.lifecycle.unmount()); }
+
+      // The caret closes the list only: the open chat stays, and the choice is kept for every thread.
+      expect(sideChatsHeading().getAttribute("aria-expanded")).toBe("true");
+      expect(sideChatsHeading().textContent).toBe("Side chats3");
+      await act(async () => sideChatsHeading().click());
+      expect(sideChatsHeading().getAttribute("aria-expanded")).toBe("false");
+      expect(list()).toBeNull();
+      expect(selected()).toBe("three");
+      expect(window.localStorage.getItem("agent-harness:side-chats-open")).toBe("false");
+      // + with the list closed still opens the new draft's composer, and the heading says a draft is waiting.
+      await act(async () => newChat().click());
+      expect(window.document.querySelector("textarea")).not.toBeNull();
+      expect(selected()).toBeUndefined();
+      expect(sideChatsHeading().textContent).toBe("Side chats3 · 1 unsent");
+      expect(list()).toBeNull();
+      // Opening the list again shows the draft's row, where it can be discarded.
+      await act(async () => sideChatsHeading().click());
+      expect(window.localStorage.getItem("agent-harness:side-chats-open")).toBe("true");
+      expect(list()).not.toBeNull();
+      await act(async () => window.document.querySelector<HTMLButtonElement>('[aria-label="Discard unsent question"]')!.click());
+      expect(sideChatsHeading().textContent).toBe("Side chats3");
+    } finally { await act(async () => slot.lifecycle.unmount()); window.localStorage.removeItem("agent-harness:side-chats-open"); }
+
+    // A list closed in one thread starts closed in another, with its chat showing.
+    window.localStorage.setItem("agent-harness:side-chats-open", "false");
+    const closedList = renderSlot(registration, { threadId: "other-source" }, { rpc: {
+      questions: () => ({ items: [question("kept", "Still here?", 5)], nextOffset: 30 }),
+    } });
+    try {
+      await act(async () => {});
+      expect(list()).toBeNull();
+      expect(selected()).toBe("kept");
+      // More chats follow this page, so the heading shows no count.
+      expect(sideChatsHeading().textContent).toBe("Side chats");
+    } finally { await act(async () => closedList.lifecycle.unmount()); window.localStorage.removeItem("agent-harness:side-chats-open"); }
+
+    // Drafts survive a storage that throws: reads fall back to none, and the panel still renders.
+    const realStorage = Object.getOwnPropertyDescriptor(window, "sessionStorage");
+    Object.defineProperty(window, "sessionStorage", { configurable: true, get: () => { throw new Error("storage is off"); } });
+    const noStorage = renderSlot(registration, { threadId: "no-storage" }, { rpc: {
+      questions: () => ({ items: [question("solo", "Only one?", 1)], nextOffset: null }),
+    } });
+    try {
+      await act(async () => {});
+      expect(selected()).toBe("solo");
+      expect(sideChatsHeading().textContent).toBe("Side chats1");
+    } finally {
+      await act(async () => noStorage.lifecycle.unmount());
+      if (realStorage) Object.defineProperty(window, "sessionStorage", realStorage);
+    }
 
     let resolveOld: ((result: { items: Question[]; nextOffset: null }) => void) | undefined;
     const old = renderSlot(registration, { threadId: "old-source" }, { rpc: {
@@ -231,6 +287,76 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
       success.mockRestore();
       failure.mockRestore();
     }
+  } finally {
+    await window.happyDOM.close();
+    for (const [key, descriptor] of Object.entries(before)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+test("another view's request opens the Side chats tab of the source thread on the named chat", async () => {
+  const window = new Window();
+  const globals = { window, document: window.document, navigator: window.navigator,
+    HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node,
+    NodeFilter: window.NodeFilter, HTMLInputElement: window.HTMLInputElement,
+    ResizeObserver: window.ResizeObserver,
+    MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent,
+    Event: window.Event, getComputedStyle: window.getComputedStyle.bind(window),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window), IS_REACT_ACT_ENVIRONMENT: true };
+  const before = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const { act } = await import("react");
+  const previousCleanup = process.env.RTL_SKIP_AUTO_CLEANUP;
+  process.env.RTL_SKIP_AUTO_CLEANUP = "true";
+  const { loadPluginApp, renderSlot } = await import("@get-bb/plugin-sdk/testing/app");
+  if (previousCleanup === undefined) delete process.env.RTL_SKIP_AUTO_CLEANUP;
+  else process.env.RTL_SKIP_AUTO_CLEANUP = previousCleanup;
+  const { OPEN_SIDE_CHAT_EVENT, SIDE_CHAT_REQUEST_EVENT, clearSideChatRequest } = await import("./side-chat-focus");
+  // What a caller such as a search view does: a cancelable event on `window`. True when this plugin took it.
+  const ask = (detail: unknown) => !window.dispatchEvent(new window.CustomEvent(OPEN_SIDE_CHAT_EVENT, { cancelable: true, detail }) as unknown as Event);
+  try {
+    const app = await loadPluginApp(() => import("../app"));
+    clearSideChatRequest();
+    // Nothing is mounted yet: nobody takes the event, so the caller opens the chat by itself.
+    expect(ask(null)).toBe(false);
+
+    const listener = renderSlot(app.appOverlays.find(item => item.id === "side-chat-requests")!, {}, {});
+    const banner = app.composerCustomizations.find(item => item.id === "side-chat-opener")!.banners!.find(item => item.id === "side-chat-opener")!;
+    // The surface of another thread does not take the request; the source thread's surface does.
+    const other = renderSlot({ component: banner.component }, {}, { composer: { scope: { kind: "thread", threadId: "elsewhere" } }, experimental_panel: { openTab: () => true } });
+    const main = renderSlot({ component: banner.component }, {}, { composer: { scope: { kind: "thread", threadId: "main" } }, experimental_panel: { openTab: () => true } });
+    try {
+      expect(ask(null)).toBe(true);
+      expect(main.inspection.experimental_panelCalls).toHaveLength(0);
+      let taken = false;
+      await act(async () => { taken = ask({ sourceThreadId: "main", threadId: "one" }); });
+      expect(taken).toBe(true);
+      expect(other.inspection.experimental_panelCalls).toHaveLength(0);
+      expect(main.inspection.experimental_panelCalls).toEqual([expect.objectContaining({ method: "openTab",
+        options: expect.objectContaining({ tab: expect.objectContaining({ id: "questions" }), target: { chatId: "one" } }) })]);
+      // The request is used once.
+      await act(async () => { window.dispatchEvent(new window.Event(SIDE_CHAT_REQUEST_EVENT) as unknown as Event); });
+      expect(main.inspection.experimental_panelCalls).toHaveLength(1);
+    } finally {
+      await act(async () => { main.lifecycle.unmount(); other.lifecycle.unmount(); listener.lifecycle.unmount(); });
+    }
+
+    // The tab then shows that chat, not the newest one it would pick by itself.
+    const rows = [question("one", "Why does this fail?", 1), question("two", "Can we simplify it?", 2)];
+    const source = makeThreadResponse({ id: "main", projectId: "project", providerId: "codex", environmentId: "env" });
+    const tab = renderSlot(app.tabs.find(item => item.id === "questions")!, { threadId: "main" }, {
+      rpc: { questions: () => ({ items: rows, nextOffset: null }) },
+      sdk: { threads: { get: async () => source, defaultExecutionOptions: async () => null, events: { list: async () => [] } } },
+      experimental_fixedTabTarget: { tabId: "questions", target: { chatId: "one" } },
+    });
+    try {
+      await act(async () => {});
+      expect(window.document.querySelector('[data-testid="bb-thread-chat"]')?.getAttribute("data-thread-id")).toBe("one");
+      expect(window.document.querySelector('.questions-row[data-selected="true"] .questions-label')?.textContent).toBe("Why does this fail?");
+    } finally { await act(async () => tab.lifecycle.unmount()); }
   } finally {
     await window.happyDOM.close();
     for (const [key, descriptor] of Object.entries(before)) {

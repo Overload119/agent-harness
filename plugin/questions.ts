@@ -33,8 +33,8 @@ export const questionsMethods = {
     output: z.object({ items: z.array(questionSchema), nextOffset: z.number().nullable() }).strict(),
   },
   newQuestion: {
-    experimental_description: "Create an idle hidden side chat inheriting the source thread's context. Returns threadId; send the question with the normal thread messaging API.",
-    input: z.object({ sourceThreadId: z.string().min(1) }).strict(),
+    experimental_description: "Create a hidden side chat inheriting the source thread's context. Without firstMessage it stays idle; send the question with the normal thread messaging API. With firstMessage, that text starts the side chat's first turn.",
+    input: z.object({ sourceThreadId: z.string().min(1), firstMessage: z.string().trim().min(1).max(32000).optional() }).strict(),
     output: questionSchema,
   },
   archiveQuestion: {
@@ -125,11 +125,13 @@ export async function listQuestions(sdk: QuestionSdk, sourceThreadId: string, of
   return { items, nextOffset: threads.length > PAGE_SIZE ? offset + PAGE_SIZE : null };
 }
 
-export async function newQuestion(sdk: QuestionSdk, sourceThreadId: string): Promise<Question> {
+/** `firstMessage` starts the fork's first turn. Sent separately, it would queue behind the fork's workspace setup and stay there. */
+export async function newQuestion(sdk: QuestionSdk, sourceThreadId: string, firstMessage?: string): Promise<Question> {
   const source = await sdk.threads.get({ threadId: sourceThreadId });
   if (source.archivedAt !== null || source.deletedAt !== null || !source.environmentId) {
     throw new Error("Restore this thread and its workspace before starting a question.");
   }
-  const thread = await sdk.threads.fork({ sourceThreadId, lifecycleOwnerThreadId: sourceThreadId, visibility: "hidden", title: "New chat" });
+  const thread = await sdk.threads.fork({ sourceThreadId, lifecycleOwnerThreadId: sourceThreadId, visibility: "hidden", title: "New chat",
+    ...(firstMessage ? { input: [{ type: "text" as const, text: firstMessage, mentions: [] }] } : {}) });
   return { threadId: thread.id, menu: menuThread(thread), question: null, createdAt: thread.createdAt, status: thread.runtime.displayStatus, error: null };
 }

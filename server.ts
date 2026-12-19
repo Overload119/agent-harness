@@ -7,8 +7,13 @@ import { createGoalsService } from "./plugin/goals/service";
 import { runAutomation, type RunAutomation } from "./plugin/goals/automation";
 import { registerHarnessCli } from "./plugin/goals/cli";
 import { childThreadMethods, childThreadOptionsSchema } from "./plugin/new-child-thread";
+import { registerParentContext } from "./plugin/parent-context";
+import { PLUGIN_SKILLS } from "./src/plugin/skills";
+import { createReplyHandlers, spoilerMethods } from "./plugin/spoiler/reply";
+import { spoilerCheckCommand } from "./plugin/spoiler/check";
+import { readStoragePage } from "./plugin/pages/storage";
 
-export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods });
+export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods });
 
 export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutomation = runAutomation) {
   const settings = bb.settings.define({
@@ -24,7 +29,11 @@ export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutom
 
   const goals = createGoalsService(bb, automation, { get: () => settings.get(), set: value => settings.experimental_set(value) });
   await goals.initialize();
-  registerHarnessCli(bb, goals);
+  const replies = createReplyHandlers(bb);
+  registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies) });
+  // Parent context names a thread's place in the tree. It is a fact about the thread, not a preference, so the
+  // standingInstructions setting does not turn it off. It uses configure because only that context has the fork origin.
+  registerParentContext(bb, PLUGIN_SKILLS);
   bb.agents.contributeInstructions(({ threadId }) => {
     const goalInstructions = threadId === goals.target() ? "This is the configured Goals thread. For a brief or explicit goal update, use weekly-goals-brief and read bb agent-harness goals get --json. Other sources remain read-only." : "";
     return [enabled ? STANDING_INSTRUCTIONS : "", goalInstructions].filter(Boolean).join("\n\n") || null;
@@ -45,9 +54,11 @@ export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutom
     goalsRead: ({ threadId }) => goals.readGoals(threadId),
     goalsSave: input => goals.saveGoals(input),
     questions: ({ sourceThreadId, offset }) => listQuestions(bb.sdk, sourceThreadId, offset),
-    newQuestion: ({ sourceThreadId }) => newQuestion(bb.sdk, sourceThreadId),
+    newQuestion: ({ sourceThreadId, firstMessage }) => newQuestion(bb.sdk, sourceThreadId, firstMessage),
     archiveQuestion: ({ sourceThreadId, threadId }) => setQuestionArchived(bb.sdk, sourceThreadId, threadId, true),
     restoreQuestion: ({ sourceThreadId, threadId }) => setQuestionArchived(bb.sdk, sourceThreadId, threadId, false),
+    threadStoragePage: ({ threadId, file }) => readStoragePage(bb.sdk, threadId, file),
+    ...replies,
   });
 }
 

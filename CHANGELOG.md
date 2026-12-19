@@ -3,6 +3,57 @@
 User-visible changes and upgrade notes for tagged releases. Commits on `main`
 can include unreleased work; pushing a commit does not automatically make a release.
 
+## [Unreleased]
+
+### Added
+
+- Spoiler blocks: a `spoiler` fenced block in an assistant message shows as a
+  **Show answer** button, and its content enters the page only after the click.
+  It can hold Markdown, code, and an `explain-inline` page from the thread's
+  storage (up to 1,000,000 bytes). A `::spoiler-marks{round="N"}` line adds **Got
+  it** / **Missed** under each opened answer and one **Send** that posts all marks
+  as a single reply, once. New plugin-only `spoiler` skill and
+  `bb agent-harness spoiler check [<pages...>] [--thread <id>]`.
+- Child thread context: a thread with a parent (not a side chat) gets
+  instructions naming its parent and up to two more ancestors by title, and how to
+  read a bare first message in the parent's area. It stays on when the standing
+  preferences setting is off.
+- Side chats can be opened on one chat from another view through the
+  `agent-harness:open-side-chat` window event.
+- `newQuestion` accepts an optional `firstMessage`, which starts the fork's first
+  turn.
+- `explain-inline`: a **Get PNG** button on Mermaid diagrams, a fit check in the
+  render recipe (exit code 4, page still written) and a fit report in each page,
+  plus guidance on fitting figures to the chat column.
+
+### Changed
+
+- The **Side chats** heading has a caret that closes only the list; the open chat
+  or draft keeps the space. The choice applies to every thread. The heading shows
+  the number of chats once all are loaded, and the number of unsent drafts. **New
+  chat** is now a **+** button on the heading.
+- Side chat drafts are read and written through storage helpers that never throw,
+  so a full or disabled browser storage no longer breaks the panel.
+- `r-teach` keeps the overview in chat and asks rounds of about five questions,
+  each answer in a spoiler block, reads the user's marks, and ends with a typed
+  check of held-out questions. Without the plugin it falls back to typed rounds.
+- `premortem` covers code that moves to a new app or service; `be-ambitious`
+  researches first and asks in numbered rounds with a recommended answer;
+  `r-plan` and `premortem` size work in lines changed and merge/pull requests, not
+  durations; `restate` can record its closing question as a decision item where
+  the harness offers one.
+- The plugin now registers `bb.agents.configure` and selects all of its skills by
+  name from the generated `src/plugin/skills.ts`.
+
+### Upgrade
+
+- No new BB minimum: still BB >=0.49 and Plugin SDK >=0.6.132. Spoiler blocks
+  use BB's experimental code-fence renderer, which a BB update can change.
+- Run `bb plugin update agent-harness`. Settings and storage are unchanged; marks
+  that were sent are stored under new `spoiler-reply:` keys.
+- If the separate Spoiler plugin is installed, disable it: two plugins that claim
+  the `spoiler` language make BB fall back to its plain code block.
+
 ## [0.4.0](https://github.com/Overload119/agent-harness/releases/tag/v0.4.0) — 2026-11-29
 
 ### Added

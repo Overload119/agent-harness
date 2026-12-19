@@ -1,6 +1,6 @@
 # Agent Harness
 
-Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, and optional weekly
+Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, spoiler blocks, and optional weekly
 goals with scheduled briefs, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
 installing its skills or preferences into this checkout.
 
@@ -104,7 +104,7 @@ CLI JSON configuration, calendar behavior, and incomplete-operation recovery.
 | `user-scenarios` | Explain behavior through verified user steps, conditions, and before/after results. |
 | `explain-inline` | Show interactive explanations with a one-file offline component library and embedded Pele Mermaid renderer. |
 | `premortem` | Verify new failure scenarios before shipping, with detection, recovery, and a ship/hold decision. |
-| `r-teach` | Teach through a visual overview, behavior questions, evidence-backed feedback, and an optional re-test. |
+| `r-teach` | Teach through a visual overview in chat, rounds of about five questions with answers behind **Show answer** buttons, self-marked results, and a typed check. |
 | `r-plan` | Keep researched scope, acceptance criteria, implementation units, progress, and verification in one `PLAN.md`. |
 | `restate` | Check the intended task with `--restate` before doing work. |
 | `adhd` | Rewrite an answer with `/adhd`, or append summaries when standing instructions enable them. |
@@ -118,6 +118,7 @@ CLI JSON configuration, calendar behavior, and incomplete-operation recovery.
 | `sync-harness` | Manually generalize personal harness improvements with install checks and resumable review checkpoints. |
 | `weekly-goals-brief` | Assess configured goals from scoped evidence and save explicit user updates. |
 | `side-chats` | Use the panel for context-preserving questions and selected-answer handoffs. |
+| `spoiler` | Hide an answer behind a **Show answer** button and collect "Got it" / "Missed" marks. BB plugin only; not in the skills-only export. |
 
 The full plugin also ships the retained commit, review, verification, shipping,
 implementation-research, Mermaid, memory, and oneshot skills. `r-plan` replaces
@@ -181,13 +182,17 @@ for draft handling, agent access, and verification limits.
 
 ### Side chats panel
 
-Open **Side chats** in a thread's panel and choose **+ New chat**. It opens an
-**Unsent question** draft; nothing is created until you send it. Each chat inherits
+Open **Side chats** in a thread's panel and choose **+** (New chat) on the
+**Side chats** heading. It opens an **Unsent question** draft; nothing is created
+until you send it. Unsent drafts survive a reload of the same window. Each chat inherits
 the source conversation and keeps its first local user question as its list label.
 Rows show BB's working spinner or unread dot, and **More actions** opens BB's native
 thread actions for that chat. Reopen a question to continue it;
 use **Send to main thread** on an assistant answer to queue only that answer back.
-Archive with **×** and use **Undo** within ten seconds.
+Archive with **×** and use **Undo** within ten seconds. The caret on the heading
+closes the list only: the open chat or draft stays and takes the freed space, and
+the choice applies to every thread. The heading shows how many chats there are
+once the whole list is loaded.
 
 Native BB chat owns drafts and execution controls. Failed refreshes keep the open
 chat and previous rows. New chats are lifecycle-owned by their source, so source
@@ -212,6 +217,32 @@ Ctrl+Shift+U starts Unicode input, choose another binding there. Jumping relies 
 `#msg=<seq>` thread route and its `data-timeline-row-id` transcript rows. Neither is
 a public plugin API yet, so a BB update can break the jump while the list keeps
 working. Both are isolated in `plugin/message-navigator/transcript-dom.ts`.
+
+### Spoiler blocks
+
+An agent can write a `spoiler` fenced block in a reply. BB then shows a **Show
+answer** button, and the content appears only when you click it, with no second
+turn. A closed block puts none of its text on the page. The content can hold
+Markdown, code, and an `explain-inline` page from the thread's storage. When the
+message ends with a `::spoiler-marks{round="N"}` line, each opened answer gets
+**Got it** and **Missed** buttons, and one **Send** posts all marks as a single
+reply, once. `r-teach` uses this for its question rounds.
+
+Agents run `bb agent-harness spoiler check` first: it exits 0 only while the
+plugin is running, and says whether pages and marks work. Without the plugin, BB
+shows a spoiler block as an ordinary code block with the answer in view, so the
+`spoiler` skill ships only with the plugin. The renderer uses BB's experimental
+code-fence slot, which a BB update can change.
+
+### Child thread context
+
+A thread that has a parent, and is not a side chat, gets one extra instruction
+block that names its parent and up to two threads above it by title, and says how
+to read a bare first message in the parent's area. Threads started from **New
+Child Thread…** receive only the words you typed, so this tells them whose area the
+request belongs to. Side chats get nothing, because they already hold the source's
+conversation. This block is on even when the standing preferences setting is off,
+because it states facts about the thread rather than preferences.
 
 ## Optional skills-only import
 
@@ -346,8 +377,13 @@ open the generated HTML in a modern browser supporting `DecompressionStream`.
 Other harnesses can use their own local artifact viewer. The skill reports
 render errors rather than silently substituting another Mermaid renderer.
 
-`r-teach` uses these components for its overview and answer reveals. It keeps
-questions in chat, verifies answer keys against the source, and shows the
+Each Mermaid diagram has a **Get PNG** button. The render recipe runs a fit check
+and exits with code 4, still writing the page, when a code line or a left-to-right
+flowchart is too wide for the chat column; the page also reports its own fit in
+`<html data-fit>`.
+
+`r-teach` uses these components for its overview and, through spoiler blocks,
+for answers. It keeps questions in chat, verifies answer keys against the source, and shows the
 deciding code after missed answers. Scheduling a re-test is opt-in. Neither
 skill publishes pages or changes live schedules by default. `premortem` can
 review local branches or use the repository's available GitHub/GitLab integration.

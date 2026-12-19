@@ -1,7 +1,7 @@
-# Side chats inside Agent Harness
+# Side chats, spoiler blocks and child thread context
 
-The root `bb-plugin-agent-harness` package supplies this panel. Install from the
-repository root; there is no separately installed Side chats package.
+The root `bb-plugin-agent-harness` package supplies these features. Install from
+the repository root; there is no separately installed Side chats or Spoiler package.
 
 ## Files and behavior
 
@@ -12,6 +12,17 @@ repository root; there is no separately installed Side chats package.
 - `question-draft.ts` records a draft's fork point and creates the hidden fork with
   the first message when the user sends it.
 - `questions.ts` defines and implements the four source-scoped RPC methods.
+- `section-heading.tsx` draws the collapsible **Side chats** heading row.
+  `browser-store.ts` reads and writes drafts and the open/closed choice without
+  ever throwing, so a full, disabled, or missing browser storage leaves the panel
+  working from React state.
+- `side-chat-focus.ts` lets another view open one chat: it dispatches the
+  cancelable `agent-harness:open-side-chat` window event with
+  `{ sourceThreadId, threadId }`, then navigates to the source thread. The app
+  overlay `SideChatRequests` takes the request, and `SideChatOpener` in that
+  thread's composer opens the Side chats tab with a fixed-tab target. A request
+  waits five seconds for the thread to mount. An event with no detail only asks
+  whether the plugin is listening.
 - `../server.ts` registers those methods and the optional standing-instruction
   contribution. `../instructions/AGENTS.md` is the instruction source.
 
@@ -20,11 +31,17 @@ turn. Nothing is created until **Send**: one request then creates the hidden for
 with the question, attachments and the native composer's execution settings. A
 rejected send keeps the draft for retry. BB's composer stores the draft text; the
 panel keeps each draft's fork point across reloads in the same window. The `newQuestion`
-RPC still creates an idle fork for agents and other callers. Labels use the first local user question, not
+RPC still creates an idle fork for agents and other callers; with `firstMessage`,
+that text travels with the fork as its first turn. Labels use the first local user question, not
 inherited history, an agent-only seed, a generated title, or a later follow-up.
 The list refreshes every five seconds while mounted and on window focus. It pages
 through **Show more**, retains current state on failures, and discards responses
 from a previous source. Send and archive operations guard repeated clicks.
+
+The caret on the **Side chats** heading closes the list only. The open chat or
+draft composer stays and takes the freed height. The choice is stored once for
+every thread. The heading shows the number of chats only when every page is
+loaded, plus the number of unsent drafts.
 
 Each row shows BB's own status glyph (a spinner while working, a dot when finished
 but unread) and a **More actions** menu with BB's native thread actions. Opening a
@@ -47,7 +64,7 @@ bb plugin rpc call agent-harness <method> --input-file <json-file> --json
 | Method | Input | Output |
 | --- | --- | --- |
 | `questions` | `sourceThreadId`, optional `offset` | `items`, `nextOffset` |
-| `newQuestion` | `sourceThreadId` | Idle fork metadata, including `threadId` |
+| `newQuestion` | `sourceThreadId`, optional `firstMessage` | Fork metadata, including `threadId`; idle unless `firstMessage` is given |
 | `archiveQuestion` | `sourceThreadId`, `threadId` | `{ "changed": true }` |
 | `restoreQuestion` | `sourceThreadId`, `threadId` | `{ "changed": true }` |
 
@@ -73,13 +90,55 @@ thread data. Unloading Agent Harness removes its UI and instruction contribution
 thread history remains in BB's storage. No plugin-owned database or host service
 is required.
 
+## Spoiler blocks
+
+- `spoiler/spoiler.ts` reads the optional `label:` line and remembers opened
+  blocks per window. `spoiler/spoiler-view.tsx` is the `spoiler` code-fence
+  renderer: it puts the content in the page only after the click, and draws page
+  lines and `inline-vis` blocks with `pages/page-frame.tsx`.
+- `spoiler/marks.ts` and `spoiler/marks-view.tsx` hold the marks: **Got it** and
+  **Missed** under an opened answer, and the `::spoiler-marks` box with **Send**.
+- `spoiler/reply.ts` serves `threadReplyState` and `sendThreadReply`. A reply is
+  sent at most once per message: the text and delivery are stored in plugin
+  storage before dispatch, and a reply is refused when the person already typed
+  a message in chat after it. The check reads the thread timeline and counts only
+  rows with `initiator: "user"`, the message navigator's rule: a child thread's
+  report or an automation prompt is a user-role row too, and does not count. It also defines `threadStoragePage`, which reads one
+  page through `pages/storage.ts` on the machine that holds the thread's storage
+  (relative `.html` path, at most 1,000,000 bytes).
+- `spoiler/check.ts` is `bb agent-harness spoiler check [<pages...>] [--thread <id>]`.
+  BB allows one CLI command per plugin, so it is a subcommand of
+  `bb agent-harness`; `goals/cli.ts` registers the command and takes extra
+  subcommands from `server.ts`.
+
+Without the plugin, or with it disabled, BB draws a spoiler block as an ordinary
+code block with the content in view. `experimental_codeFenceRenderer` is an
+experimental SDK surface. The skill is `../skills/ah-spoiler/SKILL.md.liquid`; it
+is exported to the plugin only, not to the skills-only selection.
+
+## Child thread context
+
+`parent-context.ts` registers `bb.agents.configure`. For a thread with a parent
+that is not a fork, it adds instructions naming the parent and up to two more
+ancestors by quoted, shortened title, and how to read a bare first message.
+Side chats (forks) get nothing. Titles are loaded once with `threads.list` and
+kept current from thread events, because `configure` must be synchronous; an
+unknown parent is named by ID and read for the next resolution.
+
+`configure` also selects which of the plugin's skills a thread receives, so it
+returns every name in `src/plugin/skills.ts`, which `bun run export:skills`
+generates from `skills/`. A name missing there would drop that skill from every
+thread. The standing instructions stay on `contributeInstructions` and keep their
+setting; the parent context is a fact about the thread and is always on.
+
 ## Verification
 
 From the repository root, use `bun run test:plugin`, `bb plugin types --check .`,
 and `bun run build:plugin`. Tests exercise the public BB fake host and component
 harness. They cover source boundaries, labels, pagination, archive/undo, stale and
-failed refreshes, repeated clicks, instruction toggling, and selected-answer
-queuing. Production entrypoints are typechecked; Bun executes test files.
+failed refreshes, repeated clicks, instruction toggling, selected-answer queuing,
+the collapsible list, storage that throws, opening a chat by request, spoiler
+blocks and marks, page reads, the check command, and parent context. Production entrypoints are typechecked; Bun executes test files.
 
 The test harness does not prove live CSS/layout, native session persistence, or
 multi-plugin tab arbitration. A clean production-dependency build checks the Git

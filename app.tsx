@@ -1,5 +1,8 @@
 import { definePluginApp, useSettings, experimental_THREAD_ACTION_GROUPS } from "@get-bb/plugin-sdk/app";
-import { QuestionsPanel } from "./plugin/questions-view";
+import { QuestionsPanel, SideChatOpener, SideChatRequests } from "./plugin/questions-view";
+import { SIDE_CHATS_TAB } from "./plugin/side-chat-focus";
+import { Spoiler } from "./plugin/spoiler/spoiler-view";
+import { SpoilerMarks } from "./plugin/spoiler/marks-view";
 import "./plugin/app.css";
 import { SetupSection, SetupInteraction } from "./plugin/goals/setup-view";
 import { GoalsPanel, useGoalsVisible } from "./plugin/goals/goals-view";
@@ -37,10 +40,20 @@ export default definePluginApp((app) => {
   });
   app.slots.experimental_appOverlay({ id: "message-navigator", component: MessageNavigator });
   app.slots.experimental_tab({
-    context: { kind: "thread" }, availability: "fixed", id: "questions",
-    title: "Side chats", icon: "SideChat", component: QuestionsPanel, layout: "flush",
+    ...SIDE_CHATS_TAB, title: "Side chats", icon: "SideChat", component: QuestionsPanel, layout: "flush",
     useVisible: () => useSettings().values?.sideChats !== false,
   });
+  // Another view can ask for one side chat: the overlay takes the request, and the opener in that thread's composer
+  // opens the Side chats tab on it.
+  app.slots.experimental_appOverlay({ id: "side-chat-requests", component: SideChatRequests });
+  app.composer.customize({
+    id: "side-chat-opener", scopes: ["thread"],
+    banners: [{ id: "side-chat-opener", chrome: "bare", component: SideChatOpener }],
+  });
+  // A ```spoiler fenced block in an assistant message shows as a "Show answer" button.
+  app.slots.experimental_codeFenceRenderer({ id: "spoiler", languages: ["spoiler"], component: Spoiler });
+  // `::spoiler-marks{round="2"}` at the end of a message: "Got it" and "Missed" under each opened answer, and one Send.
+  app.slots.messageDirective({ id: "spoiler-marks", component: SpoilerMarks });
   app.slots.settingsSection({ id: "setup", title: "Setup", component: () => <SetupSection /> });
   app.slots.pendingInteraction({ id: "setup", component: SetupInteraction });
   app.slots.experimental_tab({ context: { kind: "thread" }, availability: "fixed", id: "goals",

@@ -1,6 +1,6 @@
 ## Bring your agent workflow to another project
 
-Agent Harness bundles reusable skills, request shortcuts, a child-thread composer, a Side chats panel, and a message navigator
+Agent Harness bundles reusable skills, request shortcuts, a child-thread composer, a Side chats panel, a message navigator, and spoiler blocks
 in one BB plugin. Install it once to make those capabilities available across
 projects. No organization-specific services or external accounts are required by the plugin itself.
 
@@ -13,12 +13,19 @@ You can turn that instruction contribution off while keeping the skills and pane
 Side chats keeps context-preserving questions in one thread panel. Reopen chats by
 their original question, continue with BB's native chat controls, send a selected
 answer back, or archive a chat with a ten-second undo. A new chat stays an unsent
-draft until you send it. New chats follow the source thread's lifecycle. Existing side-chat history stays in BB's thread storage.
+draft until you send it, and unsent drafts survive a reload. Collapse the list to
+give the open chat more room. New chats follow the source thread's lifecycle. Existing side-chat history stays in BB's thread storage.
 
 Start a child from a thread's actions menu or the composer shortcut. BB's native
 composer supplies mentions, attachments, voice and execution controls. Choose
 parent notifications and whether to stay on the current page. Children start
-fresh in the parent's workspace; they do not copy the parent's conversation.
+fresh in the parent's workspace; they do not copy the parent's conversation, but
+their instructions name the parent and the threads above it, so a short request
+is read in the parent's area.
+
+An agent can hide an answer behind a **Show answer** button with a `spoiler`
+block. You open it with a click, mark your prediction **Got it** or **Missed**,
+and send all marks as one reply. `r-teach` uses this for its question rounds.
 
 Press Cmd+Shift+U to list the messages you sent in a thread, filter them, and jump
 the transcript back to one.

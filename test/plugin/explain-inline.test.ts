@@ -8,7 +8,7 @@ const template = skill.split('<!-- EXPLAIN_PAGE_START -->\n```html\n')[1].split(
 const recipe = skill.match(/```ts\n([\s\S]*?)\n```/)![1];
 const fixtureData = await Bun.file(new URL("fixtures/explanation.json", import.meta.url)).json();
 
-async function page(data: unknown) {
+async function page(data: unknown, setup?: (window: any) => void) {
   const window = new Window();
   window.document.body.innerHTML = template.replace(/<script[\s\S]*?<\/script>/g, '');
   const input = window.document.createElement('script'); input.id = 'explain-data'; input.type = 'application/json'; input.textContent = JSON.stringify(data); window.document.body.append(input);
@@ -18,6 +18,7 @@ async function page(data: unknown) {
   (window as any).clearInterval = () => { timers.tick = null; timers.cleared++; };
   // DOM-only tests omit Mermaid; the real pinned renderer is checked in the offline
   // browser run. The runtime reaches browser APIs through window only.
+  setup?.(window);
   const runtime = template.match(/<script>([\s\S]*?)<\/script>/)![1];
   new Function("window", "document", runtime)(window, window.document);
   await window.happyDOM.whenAsyncComplete();
@@ -196,4 +197,60 @@ test("invalid components show errors and code stays inert", async () => {
     expect(window.document.querySelector('img')).toBeNull();
     expect(window.document.querySelector('code')!.textContent).toBe(code);
   } finally { await window.happyDOM.close(); }
+});
+
+// A stand-in for Pele: one diagram whose 1000px-wide drawing is shown 300px wide.
+function fakePele(window: any) {
+  window.pele = { mount(target: any) {
+    target.innerHTML = '<svg viewBox="0 0 1000 200"><text style="font-size:16px">Start</text></svg>';
+    target.querySelector('svg').getBoundingClientRect = () => ({ width: 300, height: 60 });
+  } };
+}
+
+test("Mermaid gets a Get PNG button that toggles a PNG view and reports a failed PNG", async () => {
+  const { window } = await page({components:[{type:'Mermaid',title:'Flow',chart:'flowchart TD\n  A --> B'}]}, fakePele);
+  const button = [...window.document.querySelectorAll('.mermaid-tools button')] as any[];
+  expect(button.map(b => b.textContent)).toEqual(['Get PNG']);
+  // happy-dom cannot draw an SVG into a canvas, so the PNG fails here; the real drawing is checked in a browser.
+  (window as any).Image = class { src = ''; decode() { return Promise.reject(new Error('no canvas')); } };
+  button[0].click();
+  await window.happyDOM.whenAsyncComplete();
+  const view = window.document.querySelector('.mermaid-png') as any;
+  expect(view.hidden).toBe(false);
+  expect(view.textContent).toBe('Could not make a PNG: no canvas');
+  expect(button[0].textContent).toBe('Get PNG');
+  expect(button[0].disabled).toBe(false);
+  expect((window.document.querySelector('.mermaid-box') as any).hidden).toBe(false);
+});
+
+test("fit report flags a Mermaid drawing whose text shrinks under 9px", async () => {
+  const { window } = await page({components:[{type:'Mermaid',chart:'flowchart LR\n  A --> B'}]}, fakePele);
+  expect(window.document.documentElement.dataset.ready).toBe('true');
+  expect(window.document.documentElement.dataset.fit).toBe('problems');
+  expect((window as any).explainFit).toEqual(['Mermaid diagram 1: text is 4.8px, under 9px: the 1000px-wide drawing is shown at 30%']);
+  const fits = await page({components:[{type:'Callout',text:'Short'}]});
+  expect(fits.window.document.documentElement.dataset.fit).toBe('ok');
+});
+
+test("render recipe writes the page but exits 4 when code or a flowchart does not fit the chat", async () => {
+  const fixture = await createRepoFixture('ah-explain-fit-');
+  try {
+    const installed = await fixture.writeText('SKILL.md', skill);
+    const renderer = await fixture.writeText('render.ts', recipe);
+    const input = await fixture.writeText('data.json', JSON.stringify({components:[
+      {type:'TourStop',title:'Long',path:'x.ts',symbol:'x',code:'a'.repeat(85) + '\n' + 'b'.repeat(86),consequence:'c'},
+      {type:'TourStop',title:'Pair',path:'x.ts',symbol:'x',before:'c'.repeat(41),code:'d'.repeat(40),consequence:'c'},
+      {type:'Mermaid',title:'Chain',chart:'flowchart LR\n  A[One] --> B[Two]\n  B -->|then| C\n  C -.-> D\n  D ==> E'},
+      {type:'Mermaid',title:'Short',chart:'flowchart LR\n  A --> B --> C --> D'},
+    ]}));
+    const output = fixture.filePath('page.html');
+    const child = Bun.spawn([process.execPath,renderer,installed,input,output],{cwd:fixture.rootDir,stdout:'pipe',stderr:'pipe'});
+    expect(await child.exited).toBe(4);
+    expect((await new Response(child.stderr).text()).trim().split('\n')).toEqual([
+      'render: does not fit the chat: Long: code line 2 has 86 characters, 85 fit',
+      'render: does not fit the chat: Pair: before line 1 has 41 characters, 40 fit',
+      'render: does not fit the chat: Chain: flowchart LR with 5 nodes shrinks its text; use flowchart TD',
+    ]);
+    expect(await Bun.file(output).exists()).toBe(true);
+  } finally { await fixture.cleanup(); }
 });

@@ -13,7 +13,8 @@ test("plugin supplies standing instructions without editing files or starting wo
     for (const skill of ["restate", "unsure", "adhd", "thread-routing", "completion-focus"]) {
       expect(instructions).toContain(skill);
     }
-    expect(harness.inspection.sdk.calls).toEqual([]);
+    // Loading reads thread titles for child thread instructions and changes nothing.
+    expect(harness.inspection.sdk.calls.map(call => call.path)).toEqual(["threads.list"]);
     await harness.behavior.setSettings({ standingInstructions: false });
     expect(harness.registrations.instructionProvider!({threadId: "origin", projectId: "project"})).toBeNull();
     await harness.behavior.setSettings({ standingInstructions: true });
