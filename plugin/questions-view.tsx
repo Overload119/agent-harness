@@ -12,6 +12,7 @@ import type { Question, QuestionsPage } from "./questions";
 import { readStored, readStoredText, removeStored, writeStored } from "./browser-store";
 import { prepareQuestionDraft, sendQuestionDraft, type QuestionDraft } from "./question-draft";
 import { SectionHeading, useSectionOpen } from "./section-heading";
+import { ThreadsBelow } from "./hierarchy/threads-below-view";
 import { clearSideChatRequest, OPEN_SIDE_CHAT_EVENT, pendingSideChatRequest, SIDE_CHAT_REQUEST_EVENT, SIDE_CHATS_TAB, takeOpenSideChatEvent } from "./side-chat-focus";
 
 const sendingDrafts = new Map<string, Promise<void>>();
@@ -260,6 +261,7 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
   }
 
   return <div className="questions-panel">
+    <ThreadsBelow threads={liveThreads} threadId={sourceThreadId} />
     {/* The count is shown only when every chat is loaded: the list is read in pages, and a page does not say how many follow. */}
     <SectionHeading title="Side chats" open={listOpen} onToggle={toggleList}
       count={[items && !hasMore && items.length > 0 ? String(items.length) : null, drafts.length ? `${drafts.length} unsent` : null].filter(Boolean).join(" · ")}

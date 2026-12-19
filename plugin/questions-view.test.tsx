@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { Question } from "./questions";
+import { NEW_CHILD_THREAD_EVENT } from "./new-child-thread";
 
 const question = (threadId: string, text: string, createdAt: number): Question => ({
   threadId, question: text, createdAt, status: "idle", error: null,
@@ -202,6 +203,113 @@ test("Questions keeps native chats separate, guards repeated creation, preserves
       await act(async () => button("Finished?").click());
       expect(markRead()).toEqual([{ threadId: "done" }]);
     } finally { await act(async () => glyphSlot.lifecycle.unmount()); }
+
+    // The threads below the current thread are listed above the side chats, read-only, and a row opens its thread.
+    const visibleThread = (id: string, displayTitle: string, parentThreadId: string | null, extra: object = {}) => ({ id, displayTitle, parentThreadId,
+      isHidden: false, isArchived: false, hasPendingInteraction: false, queuedWork: "none", isUnread: false, status: "idle", runtimeStatus: "idle",
+      latestAttentionAt: 1, updatedAt: 1, indicator: "none", ...extra }) as PluginSidebarThread;
+    const belowThreads = [visibleThread("pm", "PM: Search", null), visibleThread("coder", "Coder: A long title for the search work", "pm", { status: "active", runtimeStatus: "active" }),
+      visibleThread("helper", "Helper", "coder", { hasPendingInteraction: true }), visibleThread("other", "Unrelated", null),
+      live("chat", "none", false), { ...live("old", "none", false), isHidden: false, isArchived: true, parentThreadId: "pm" } as PluginSidebarThread];
+    const belowSlot = renderSlot(registration, { threadId: "pm" }, {
+      rpc: { questions: () => ({ items: [question("chat", "A side chat?", 1)], nextOffset: null }) },
+      sidebarThreads: { status: "ready", threads: belowThreads },
+    });
+    try {
+      await act(async () => {});
+      const section = () => window.document.querySelector(".threads-below");
+      const rowIds = () => [...window.document.querySelectorAll(".threads-below-row")].map(row => row.getAttribute("data-thread-id"));
+      const state = (id: string) => window.document.querySelector(`.threads-below-row[data-thread-id="${id}"] .org-dot`)?.getAttribute("data-state");
+      const open = (id: string) => window.document.querySelector<HTMLButtonElement>(`.threads-below-row[data-thread-id="${id}"] .threads-below-open`)!;
+      // Side chats and archived threads stay out; the state marks are the Hierarchy view's.
+      expect(rowIds()).toEqual(["coder", "helper"]);
+      expect(section()?.querySelector(".questions-section-heading")?.textContent).toBe("Child threads2 · 1 working");
+      // Both heading rows are built the same: the caret button, then one small icon button.
+      expect([...window.document.querySelectorAll(".questions-toolbar")].map(row => [...row.children].map(child => child.className.trim())))
+        .toEqual([["questions-section-heading", "questions-actions"], ["questions-section-heading", "questions-actions"]]);
+      expect(section()?.getAttribute("aria-label")).toBe("Child threads of this thread");
+      expect([state("coder"), state("helper")]).toEqual(["working", "needs-you"]);
+      // No menu and no archive button in the section. Its only action is to start a child thread.
+      expect(section()?.querySelector(".questions-archive, [aria-label^='Actions'], [aria-label^='Archive']") === null).toBe(true);
+      const requested: unknown[] = [];
+      const onRequest = (event: Event) => requested.push((event as CustomEvent).detail);
+      window.addEventListener(NEW_CHILD_THREAD_EVENT, onRequest as never);
+      const newChild = (id: string) => section()!.querySelector<HTMLButtonElement>(`[data-new-child="${id}"]`)!;
+      // The heading's button starts a child of the thread the tab belongs to and is always shown.
+      expect([newChild("pm").getAttribute("aria-label"), newChild("pm").title, newChild("pm").style.opacity]).toEqual(["New child thread of PM: Search", "New child thread of PM: Search", "1"]);
+      expect(newChild("pm").closest(".questions-section-heading") === null).toBe(true);
+      await act(async () => newChild("pm").click());
+      // The heading stays open: its button is beside the heading's own button, not inside it.
+      expect(rowIds()).toEqual(["coder", "helper"]);
+      // A row's button names its parent, is outside the row's own button, and shows on hover and on keyboard focus of the row.
+      expect(newChild("helper").getAttribute("aria-label")).toBe("New child thread of Helper");
+      expect(newChild("helper").closest(".threads-below-open") === null).toBe(true);
+      const row = (id: string) => window.document.querySelector<HTMLElement>(`.threads-below-row[data-thread-id="${id}"]`)!;
+      expect(newChild("helper").style.opacity).toBe("0");
+      await act(async () => { row("helper").dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }) as unknown as Event); });
+      expect([newChild("helper").style.opacity, newChild("coder").style.opacity]).toEqual(["1", "0"]);
+      await act(async () => { row("helper").dispatchEvent(new window.MouseEvent("mouseout", { bubbles: true }) as unknown as Event); });
+      expect(newChild("helper").style.opacity).toBe("0");
+      await act(async () => open("coder").focus());
+      expect(newChild("coder").style.opacity).toBe("1");
+      await act(async () => newChild("coder").focus());
+      expect(newChild("coder").style.opacity).toBe("1");
+      // A click on it asks for the dialog for that row's thread and does not open the thread.
+      await act(async () => newChild("coder").click());
+      await act(async () => newChild("coder").blur());
+      expect(newChild("coder").style.opacity).toBe("0");
+      expect(requested).toEqual(["pm", "coder"]);
+      expect(belowSlot.inspection.navigateCalls).toEqual([]);
+      window.removeEventListener(NEW_CHILD_THREAD_EVENT, onRequest as never);
+      // The full title shows on keyboard focus, only for a title that is cut off.
+      await act(async () => open("helper").focus());
+      expect(window.document.querySelector('[role="tooltip"]')).toBeNull();
+      Object.defineProperty(open("coder").querySelector(".threads-below-title")!, "scrollWidth", { configurable: true, value: 500 });
+      await act(async () => open("coder").focus());
+      expect(window.document.querySelector('[role="tooltip"]')?.textContent).toBe("Coder: A long title for the search work");
+      await act(async () => open("coder").blur());
+      expect(window.document.querySelector('[role="tooltip"]')).toBeNull();
+      // Pressing a row and moving the pointer out of it hands the press to bb's split drag for that row's thread. It opens nothing by itself.
+      // A side chat starts no drag: it is a hidden thread, and bb gives no drag for a thread its own list does not hold.
+      const press = (element: Element) => act(async () => {
+        element.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }) as unknown as Event);
+        window.dispatchEvent(Object.assign(new window.Event("pointermove"), { clientX: 5, clientY: 5 }) as never); window.dispatchEvent(new window.Event("pointerup") as never);
+      });
+      await press(open("helper"));
+      await press(window.document.querySelector(".questions-list .questions-open")!);
+      // The chevron and the + are outside the row's own button, so they start no drag.
+      await press(window.document.querySelector('[aria-label="Collapse Coder: A long title for the search work"]')!);
+      await press(newChild("coder"));
+      expect(belowSlot.inspection.sidebarActionCalls).toEqual([{ method: "open", threadId: "helper" }]);
+      expect(belowSlot.inspection.navigateCalls).toEqual([]);
+      // A row opens its thread and leaves the selected side chat alone.
+      await act(async () => open("helper").click());
+      expect(belowSlot.inspection.navigateCalls).toMatchObject([{ method: "toThread", threadId: "helper" }]);
+      expect(selected()).toBe("chat");
+      // A branch closes and opens; the whole section closes, and that choice is remembered.
+      await act(async () => window.document.querySelector<HTMLButtonElement>('[aria-label="Collapse Coder: A long title for the search work"]')!.click());
+      expect(rowIds()).toEqual(["coder"]);
+      await act(async () => section()!.querySelector<HTMLButtonElement>(".questions-section-heading")!.click());
+      expect(rowIds()).toEqual([]);
+      expect(window.localStorage.getItem("agent-harness:threads-below-open")).toBe("false");
+    } finally { await act(async () => belowSlot.lifecycle.unmount()); }
+    const closedSlot = renderSlot(registration, { threadId: "pm" }, {
+      rpc: { questions: () => ({ items: [], nextOffset: null }) }, sidebarThreads: { status: "ready", threads: belowThreads },
+    });
+    try {
+      await act(async () => {});
+      expect(window.document.querySelector(".questions-section-heading")?.getAttribute("aria-expanded")).toBe("false");
+      expect(window.document.querySelectorAll(".threads-below-row")).toHaveLength(0);
+    } finally { await act(async () => closedSlot.lifecycle.unmount()); window.localStorage.removeItem("agent-harness:threads-below-open"); }
+    // A thread with no thread below it shows the tab as before.
+    const leafSlot = renderSlot(registration, { threadId: "helper" }, {
+      rpc: { questions: () => ({ items: [], nextOffset: null }) }, sidebarThreads: { status: "ready", threads: belowThreads },
+    });
+    try {
+      await act(async () => {});
+      expect(window.document.querySelector(".threads-below")).toBeNull();
+      expect(window.document.querySelector(".questions-toolbar .questions-section-heading")?.textContent).toBe("Side chats");
+    } finally { await act(async () => leafSlot.lifecycle.unmount()); }
 
     const { toast } = await import("sonner");
     const success = spyOn(toast, "success").mockReturnValue(1);

@@ -4,6 +4,7 @@ import { SIDE_CHATS_TAB } from "./plugin/side-chat-focus";
 import { Spoiler } from "./plugin/spoiler/spoiler-view";
 import { SpoilerMarks } from "./plugin/spoiler/marks-view";
 import "./plugin/app.css";
+import "./plugin/hierarchy/hierarchy.css";
 import { SetupSection, SetupInteraction } from "./plugin/goals/setup-view";
 import { GoalsPage } from "./plugin/goals/goals-view";
 import "./plugin/goals/styles.css";

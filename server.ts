@@ -11,8 +11,9 @@ import { PLUGIN_SKILLS } from "./src/plugin/skills";
 import { createReplyHandlers, spoilerMethods } from "./plugin/spoiler/reply";
 import { spoilerCheckCommand } from "./plugin/spoiler/check";
 import { readStoragePage } from "./plugin/pages/storage";
+import { messageFlowContract, messageFlowHandlers } from "./plugin/hierarchy/message-flow";
 
-export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods });
+export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...messageFlowContract });
 
 export async function registerAgentHarness(bb: BbPluginApi) {
   const settings = bb.settings.define({
@@ -58,6 +59,7 @@ export async function registerAgentHarness(bb: BbPluginApi) {
     restoreQuestion: ({ sourceThreadId, threadId }) => setQuestionArchived(bb.sdk, sourceThreadId, threadId, false),
     threadStoragePage: ({ threadId, file }) => readStoragePage(bb.sdk, threadId, file),
     ...replies,
+    ...messageFlowHandlers(bb),
   });
 }
 
