@@ -1,27 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useBbNavigate, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../../server";
-import { GoalsEditor } from "./editor";
+import { GoalsPanel, type GoalsApi } from "./editor";
 
-export function useGoalsVisible(threadId: string) {
+/** The Goals page in BB's navigation rail. */
+export function GoalsPage() {
   const rpc = useRpc<typeof rpcContract>();
-  const [target, setTarget] = useState("");
-  useEffect(() => {
-    let active = true;
-    const read = () => rpc.call("setupRead", {}).then(state => {
-      if (active) setTarget(state.configuration.enabled ? state.configuration.targetThreadId : "");
-    }, () => { if (active) setTarget(""); });
-    void read();
-    window.addEventListener("focus", read);
-    const timer = setInterval(read, 5000);
-    return () => { active = false; clearInterval(timer); window.removeEventListener("focus", read); };
-  }, [rpc, threadId]);
-  return target === threadId;
-}
-export function GoalsPanel({ threadId }: { threadId: string }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const api = useMemo(() => ({ read: () => rpc.call("goalsRead", { threadId }),
-    save: (text: string, expectedRevision: number, expectedWeek: string, expectedTimezone: string) => rpc.call("goalsSave", { threadId, text, expectedRevision, expectedWeek, expectedTimezone }),
-  }), [rpc, threadId]);
-  return <GoalsEditor key={threadId} api={api} />;
+  const api = useMemo<GoalsApi>(() => ({
+    read: () => rpc.call("goalsRead", {}),
+    save: (owner, text, expectedRevision) => rpc.call("goalsSave", { owner, text, expectedRevision }),
+    assign: (id, owner) => rpc.call("goalsAssign", { id, owner }),
+  }), [rpc]);
+  // A save, a move or a PM's status report from anywhere refreshes the panel. An open draft is kept; its save checks the revision.
+  const listener = useRef<(() => void) | null>(null);
+  useRealtime("goals-changed", () => listener.current?.());
+  const subscribe = useCallback((refresh: () => void) => { listener.current = refresh; return () => { listener.current = null; }; }, []);
+  useEffect(() => () => { listener.current = null; }, []);
+  const navigate = useBbNavigate();
+  const openThread = useCallback((threadId: string, split: boolean) => navigate.toThread(threadId, split ? { split: true } : undefined), [navigate]);
+  return <GoalsPanel api={api} subscribe={subscribe} onOpenThread={openThread} />;
 }

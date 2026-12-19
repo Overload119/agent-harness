@@ -29,4 +29,4 @@ if (installed?.status !== "running" || installed.rootDir !== rootDir || installe
 }
 console.log(`Agent Harness is running from ${rootDir}`);
 
-console.log("Configure optional Goals in Settings → Agent Harness → Setup, or run bb agent-harness setup inside a BB thread.");
+console.log("Goals are in BB's navigation rail. Choose brief evidence sources in Settings → Agent Harness → Brief sources, or run bb agent-harness setup inside a BB thread.");

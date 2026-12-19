@@ -66,7 +66,7 @@ If required evidence is inaccessible, state what was checked and surface the mis
 
 - Restate the goal in plain language.
 - Name the narrowest useful outcome that satisfies the request.
-- Classify the scope as small, medium, or large, honoring an explicit user-provided size or making a best judgment otherwise.
+- Classify the scope as small, medium, or large, honoring an explicit user-provided size or making a best judgment otherwise. State the size as figures: lines changed by order of magnitude (tens, hundreds, thousands), the number of merge or pull requests, and the number of review steps for the user. Do not give a duration.
 - Identify assumptions, constraints, genuine external dependencies, risks, and decisions that materially change the implementation or verification strategy.
 - Remove unnecessary work and separate required work from optional enhancements.
 - Infer safe defaults from the request and researched repository context.
@@ -84,13 +84,13 @@ dependency qualifies only when all of these are true:
 - Another change, owner, or external system must supply it.
 - Its absence would block a plan action or materially change scope or sequencing.
 
-Examples include a prerequisite MR or upstream release that must land first, an
+Examples include a prerequisite PR or upstream release that must land first, an
 access grant controlled by another owner, or an external service or dataset that
 is not yet available.
 
 Do not list repository instructions, prescribed generators or test workflows,
 implementation steps, generated artifacts, verification setup the executor can
-create, or routine commit/push/MR mechanics. Put rules in `Assumptions and
+create, or routine commit/push/PR mechanics. Put rules in `Assumptions and
 constraints`, executable work in `Implementation Units`, and test environments, fixtures, or
 automated scenarios in the final verification unit. Authentication is a
 dependency only when access is actually unavailable and requires external

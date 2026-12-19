@@ -35,7 +35,8 @@ Original prompt and material follow-ups.
 
 ## Summary
 
-Objective and scope size.
+Objective and scope size: lines changed (order of magnitude), merge or pull
+requests, and review steps for the user.
 
 ## Findings
 

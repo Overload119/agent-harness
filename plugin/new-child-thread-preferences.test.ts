@@ -15,7 +15,7 @@ test("preferences persist globally across plugin reloads and reject invalid valu
     expect(await harness.behavior.callRpc("childThreadPreferences", {})).toEqual(options);
     await expect(harness.behavior.callRpc("saveChildThreadPreferences", { ...options, parentNotifications: "invalid" })).rejects.toThrow();
     await expect(harness.behavior.callRpc("saveChildThreadPreferences", { ...options, providerId: "" })).rejects.toThrow();
-    await expect(harness.behavior.callRpc("saveChildThreadPreferences", { ...options, hostId: "devbox-only" })).rejects.toThrow();
+    await expect(harness.behavior.callRpc("saveChildThreadPreferences", { ...options, hostId: "remote-only" })).rejects.toThrow();
     expect(await harness.behavior.callRpc("childThreadPreferences", {})).toEqual(options);
     await harness.behavior.callRpc("saveChildThreadPreferences", { providerId: "codex", parentNotifications: "stuck" });
     expect(await harness.behavior.callRpc("childThreadPreferences", {})).toEqual({ providerId: "codex", parentNotifications: "stuck", stayOnCurrentPage: false });

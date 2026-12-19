@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRpc, useSdk, useBbContext, type PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
+import { useRpc, type PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../../server";
-import { defaultConfiguration, type Configuration, type SetupInput, type SetupOptions, type SetupState } from "./contract";
+import { CODE_HOST_KINDS, CODE_HOST_LABELS, defaultSources, type CodeHostKind, type ProjectOption, type SetupInput, type SetupState, type Sources } from "./contract";
 
 export interface SetupApi {
   read(): Promise<SetupState>;
-  options(projectId?: string): Promise<SetupOptions>;
-  preview(input: SetupInput): Promise<{ summary: string[]; configuration: Configuration }>;
+  projects(): Promise<ProjectOption[]>;
+  preview(input: SetupInput): Promise<{ summary: string[]; sources: Sources }>;
   apply(input: SetupInput): Promise<SetupState>;
 }
+const DEFAULT_HOSTS: Record<CodeHostKind, string> = { github: "github.com", gitlab: "gitlab.com" };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const lines = (value: string) => value.split(/[\n,]/).map(s => s.trim()).filter(Boolean);
 
+/** Where an on-demand goals brief may look for evidence. Nothing is saved until the user reviews and applies. */
 export function SetupForm({ api, onComplete, onCancel }: { api: SetupApi; onComplete?: (state: SetupState) => Promise<void>; onCancel?: () => Promise<void> }) {
   const [state, setState] = useState<SetupState | null>(null);
-  const [draft, setDraft] = useState<Configuration>(defaultConfiguration);
-  const [options, setOptions] = useState<SetupOptions>({ projects: [], environments: [], threads: [], providers: [], truncated: false });
+  const [draft, setDraft] = useState<Sources>(defaultSources);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [review, setReview] = useState<{ summary: string[]; input: SetupInput } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -24,18 +26,11 @@ export function SetupForm({ api, onComplete, onCancel }: { api: SetupApi; onComp
   const generation = useRef(0);
   useEffect(() => {
     let active = true;
-    api.read().then(value => { if (active) {
-      setState(value); setDraft(value.revision ? value.configuration : { ...value.configuration, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      if (value.error) setError(value.error);
-    } }, cause => { if (active) setError(message(cause)); });
+    api.read().then(value => { if (active) { setState(value); setDraft(value.sources); } }, cause => { if (active) setError(message(cause)); });
+    api.projects().then(value => { if (active) setProjects(value); }, cause => { if (active) setError(message(cause)); });
     return () => { active = false; generation.current++; };
   }, [api]);
-  useEffect(() => {
-    let active = true;
-    api.options(draft.projectId || undefined).then(value => { if (active) setOptions(value); }, cause => { if (active) setError(message(cause)); });
-    return () => { active = false; };
-  }, [api, draft.projectId]);
-  function change(next: Configuration) { setDraft(next); setReview(null); setNotice(""); }
+  function change(next: Sources) { setDraft(next); setReview(null); setNotice(""); }
   async function run(work: () => Promise<void>) {
     if (busy.current) return;
     busy.current = true; setPending(true); setError("");
@@ -43,85 +38,50 @@ export function SetupForm({ api, onComplete, onCancel }: { api: SetupApi; onComp
     try { await work(); } catch (cause) { if (current === generation.current) setError(message(cause)); }
     finally { busy.current = false; if (current === generation.current) setPending(false); }
   }
-  const choose = (entries: { id: string; label: string }[], current: string) => <>
-    {current && !entries.some(e => e.id === current) && <option value={current}>{current}</option>}
-    {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-  </>;
-  return <section className="ah-setup" aria-label="Agent Harness setup">
-    <p>Choose the features you want. Goals and scheduled briefs start only after you review and apply setup.</p>
+  return <section className="ah-setup" aria-label="Brief sources">
+    <p>Choose where a goals brief may look for evidence. A brief runs only when you ask a thread for one; nothing runs on a schedule.</p>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {!state ? <button disabled={pending} onClick={() => void run(async () => { const value = await api.read(); setState(value); setDraft(value.configuration); })}>Reload setup</button> : <>
-      <fieldset disabled={pending}><legend>Features</legend>
-        <label><input type="checkbox" checked={draft.sideChats} onChange={e => change({ ...draft, sideChats: e.target.checked })} />Side chats</label>
-        <label><input type="checkbox" checked={draft.standingInstructions} onChange={e => change({ ...draft, standingInstructions: e.target.checked })} />Standing instructions</label>
-        <label><input type="checkbox" checked={draft.enabled} onChange={e => change({ ...draft, enabled: e.target.checked })} />Weekly goals</label>
-      </fieldset>
-      {draft.enabled && <fieldset disabled={pending}><legend>Goals and briefing</legend>
-        <label>Project<select value={draft.projectId} onChange={e => change({ ...draft, projectId: e.target.value, environmentId: "", targetThreadId: "" })}><option value="">Choose project</option>{choose(options.projects, draft.projectId)}</select></label>
-        <label>Environment<select value={draft.environmentId} onChange={e => change({ ...draft, environmentId: e.target.value, targetThreadId: "" })}><option value="">Choose environment</option>{choose(options.environments, draft.environmentId)}</select></label>
-        <label>Goals thread<select value={draft.targetThreadId} onChange={e => change({ ...draft, targetThreadId: e.target.value })}><option value="">Create a dedicated thread</option>{choose(options.threads.filter(thread => thread.environmentId === draft.environmentId), draft.targetThreadId)}</select></label>
-        {options.truncated && <p>Showing the first 200 environments/threads. For another destination, use the CLI JSON setup with its exact ID.</p>}
-        <label>Timezone<input value={draft.timezone} onChange={e => change({ ...draft, timezone: e.target.value })} placeholder="Europe/London" /></label>
-        <p>Weeks start Monday. Changing timezone requires you to review saved goals again.</p>
-        <label><input type="checkbox" checked={draft.schedule.enabled} onChange={e => change({ ...draft, schedule: { ...draft.schedule, enabled: e.target.checked } })} />Schedule briefs</label>
-        {draft.schedule.enabled && <>
-          <label>Schedule<select value={["0 9,13 * * 1-5", "0 9,13 * * *"].includes(draft.schedule.cron) ? draft.schedule.cron : "custom"} onChange={e => change({ ...draft, schedule: { ...draft.schedule, cron: e.target.value === "custom" ? "0 9 * * 1-5" : e.target.value } })}><option value="0 9,13 * * 1-5">Weekdays at 9 AM and 1 PM</option><option value="0 9,13 * * *">Every day at 9 AM and 1 PM</option><option value="custom">Custom schedule</option></select></label>
-          {!["0 9,13 * * 1-5", "0 9,13 * * *"].includes(draft.schedule.cron) && <label>Custom schedule (five-field cron)<input value={draft.schedule.cron} onChange={e => change({ ...draft, schedule: { ...draft.schedule, cron: e.target.value } })} /></label>}
-          <details><summary>Agent settings (destination defaults unless changed)</summary>
-          <label>Provider<select value={draft.execution.providerId} onChange={e => change({ ...draft, execution: { ...draft.execution, providerId: e.target.value, model: "", reasoning: "" } })}><option value="">Use destination defaults</option>{choose(options.providers, draft.execution.providerId)}</select></label>
-          <p>Leave provider and model empty to resolve the destination’s current defaults during review.</p>
-          <label>Model<input value={draft.execution.model} onChange={e => change({ ...draft, execution: { ...draft.execution, model: e.target.value } })} /></label>
-          <label>Reasoning level (optional)<input value={draft.execution.reasoning} onChange={e => change({ ...draft, execution: { ...draft.execution, reasoning: e.target.value } })} /></label>
-          <label>Permissions<select value={draft.execution.permissionMode} onChange={e => change({ ...draft, execution: { ...draft.execution, permissionMode: e.target.value as Configuration["execution"]["permissionMode"] } })}><option value="auto">Automatic approval</option><option value="accept-edits">Approve edits</option><option value="full">Full access</option></select></label></details>
+    {!state ? <button disabled={pending} onClick={() => void run(async () => { const value = await api.read(); setState(value); setDraft(value.sources); })}>Reload brief sources</button> : <>
+      <fieldset disabled={pending}><legend>Evidence sources</legend>
+        <p>Select only the projects and sources you want briefs to read. Unselected sources are excluded.</p>
+        <div className="ah-projects">{projects.map(project => <label key={project.id}><input type="checkbox" checked={draft.bbProjectIds.includes(project.id)} onChange={e => change({ ...draft, bbProjectIds: e.target.checked ? [...draft.bbProjectIds, project.id] : draft.bbProjectIds.filter(id => id !== project.id) })} />{project.label}</label>)}</div>
+        <label><input type="checkbox" checked={draft.codeHost !== null} onChange={e => change({ ...draft, codeHost: e.target.checked ? { kind: "github", host: DEFAULT_HOSTS.github, repositories: [] } : null })} />Code host</label>
+        {draft.codeHost && <>
+          <label>Kind<select value={draft.codeHost.kind} onChange={e => { const kind = e.target.value as CodeHostKind; const host = Object.values(DEFAULT_HOSTS).includes(draft.codeHost!.host) ? DEFAULT_HOSTS[kind] : draft.codeHost!.host; change({ ...draft, codeHost: { ...draft.codeHost!, kind, host } }); }}>
+            {CODE_HOST_KINDS.map(kind => <option key={kind} value={kind}>{CODE_HOST_LABELS[kind]}</option>)}
+          </select></label>
+          <label>Host<input value={draft.codeHost.host} onChange={e => change({ ...draft, codeHost: { ...draft.codeHost!, host: e.target.value } })} /></label>
+          <label>Repositories (owner/name, one per line)<textarea defaultValue={draft.codeHost.repositories.join("\n")} onBlur={e => change({ ...draft, codeHost: { ...draft.codeHost!, repositories: lines(e.target.value) } })} /></label>
         </>}
-        <fieldset><legend>Evidence sources</legend>
-          <p>Select only the projects and sources you want briefs to read. Unselected sources are excluded.</p>
-          <div className="ah-projects">{options.projects.map(project => <label key={project.id}><input type="checkbox" checked={draft.sources.bbProjectIds.includes(project.id)} onChange={e => change({ ...draft, sources: { ...draft.sources, bbProjectIds: e.target.checked ? [...draft.sources.bbProjectIds, project.id] : draft.sources.bbProjectIds.filter(id => id !== project.id) } })} />{project.label}</label>)}</div>
-          <label><input type="checkbox" checked={draft.sources.gitlab !== null} onChange={e => change({ ...draft, sources: { ...draft.sources, gitlab: e.target.checked ? { host: "gitlab.com", repositories: [] } : null } })} />GitLab</label>
-          {draft.sources.gitlab && <>
-            <label>GitLab host<input value={draft.sources.gitlab.host} onChange={e => change({ ...draft, sources: { ...draft.sources, gitlab: { ...draft.sources.gitlab!, host: e.target.value } } })} /></label>
-            <label>Repositories (group/project, one per line)<textarea defaultValue={draft.sources.gitlab.repositories.join("\n")} onBlur={e => change({ ...draft, sources: { ...draft.sources, gitlab: { ...draft.sources.gitlab!, repositories: lines(e.target.value) } } })} /></label>
-          </>}
-          <label><input type="checkbox" checked={draft.sources.slack !== null} onChange={e => change({ ...draft, sources: { ...draft.sources, slack: e.target.checked ? { workspace: "", channels: [] } : null } })} />Slack</label>
-          {draft.sources.slack && <>
-            <label>Slack workspace name or ID<input value={draft.sources.slack.workspace} onChange={e => change({ ...draft, sources: { ...draft.sources, slack: { ...draft.sources.slack!, workspace: e.target.value } } })} /></label>
-            <label>Channels (optional, one per line)<textarea defaultValue={draft.sources.slack.channels.join("\n")} onBlur={e => change({ ...draft, sources: { ...draft.sources, slack: { ...draft.sources.slack!, channels: lines(e.target.value) } } })} /></label>
-          </>}
-          <label>Additional evidence guidance (optional)<textarea value={draft.sources.guidance} maxLength={4000} onChange={e => change({ ...draft, sources: { ...draft.sources, guidance: e.target.value } })} /></label>
-          <p>Connections stay with the agent's existing integrations. The first brief reports access gaps; setup does not copy credentials.</p>
-        </fieldset>
-      </fieldset>}
+        <label><input type="checkbox" checked={draft.slack !== null} onChange={e => change({ ...draft, slack: e.target.checked ? { workspace: "", channels: [] } : null })} />Slack</label>
+        {draft.slack && <>
+          <label>Slack workspace name or ID<input value={draft.slack.workspace} onChange={e => change({ ...draft, slack: { ...draft.slack!, workspace: e.target.value } })} /></label>
+          <label>Channels (optional, one per line)<textarea defaultValue={draft.slack.channels.join("\n")} onBlur={e => change({ ...draft, slack: { ...draft.slack!, channels: lines(e.target.value) } })} /></label>
+        </>}
+        <label>Additional evidence guidance (optional)<textarea value={draft.guidance} maxLength={4000} onChange={e => change({ ...draft, guidance: e.target.value })} /></label>
+        <p>Connections stay with the agent's existing integrations. A brief reports access gaps; setup does not copy credentials.</p>
+      </fieldset>
       <div className="ah-setup-actions">
-        <button disabled={pending} onClick={() => void run(async () => { const input = { expectedRevision: state.revision, configuration: draft }; const result = await api.preview(input); setReview({ summary: result.summary, input: { ...input, configuration: result.configuration } }); })}>Review setup</button>
-        <button disabled={pending} onClick={() => void run(async () => { const value = await api.read(); setState(value); setReview(null); setNotice("Current revision loaded. Your draft is preserved; review it before applying."); if (value.pending && value.configuration.targetThreadId && !draft.targetThreadId) setDraft({ ...draft, targetThreadId: value.configuration.targetThreadId }); })}>Reload saved setup</button>
+        <button disabled={pending} onClick={() => void run(async () => { const input = { expectedRevision: state.revision, sources: draft }; const result = await api.preview(input); setReview({ summary: result.summary, input: { ...input, sources: result.sources } }); })}>Review sources</button>
+        <button disabled={pending} onClick={() => void run(async () => { const value = await api.read(); setState(value); setReview(null); setNotice("Current revision loaded. Your draft is preserved; review it before applying."); })}>Reload saved sources</button>
         {onCancel && <button disabled={pending} onClick={() => void onCancel()}>Cancel</button>}
       </div>
-      {review && <section aria-label="Review setup"><h3>Review setup</h3><ul>{review.summary.map(line => <li key={line}>{line}</li>)}</ul>
-        <button disabled={pending} onClick={() => void run(async () => { const saved = await api.apply(review.input); setState(saved); setDraft(saved.configuration); setReview(null); setNotice("Setup saved. Existing goal text was preserved."); await onComplete?.(saved); })}>Apply setup</button>
+      {review && <section aria-label="Review sources"><h3>Review sources</h3><ul>{review.summary.map(line => <li key={line}>{line}</li>)}</ul>
+        <button disabled={pending} onClick={() => void run(async () => { const saved = await api.apply(review.input); setState(saved); setDraft(saved.sources); setReview(null); setNotice("Brief sources saved."); await onComplete?.(saved); })}>Apply sources</button>
       </section>}
     </>}
   </section>;
 }
-export function SetupSection({ onComplete, onCancel, originThreadId }: { onComplete?: (state: SetupState) => Promise<void>; onCancel?: () => Promise<void>; originThreadId?: string }) {
+export function SetupSection({ onComplete, onCancel }: { onComplete?: (state: SetupState) => Promise<void>; onCancel?: () => Promise<void> }) {
   const rpc = useRpc<typeof rpcContract>();
-  const sdk = useSdk();
-  const context = useBbContext();
-  const origin = originThreadId || context.threadId;
   const api = useMemo<SetupApi>(() => ({
-    read: async () => {
-      const state = await rpc.call("setupRead", {});
-      if (!state.revision && origin) {
-        const thread = await sdk.threads.get({ threadId: origin });
-        state.configuration = { ...state.configuration, projectId: thread.projectId, environmentId: thread.environmentId || "" };
-      }
-      return state;
-    },
-    options: projectId => rpc.call("setupOptions", { projectId }),
+    read: () => rpc.call("setupRead", {}),
+    projects: () => rpc.call("setupProjects", {}),
     preview: input => rpc.call("setupPreview", input), apply: input => rpc.call("setupApply", input),
-  }), [rpc, sdk, origin]);
+  }), [rpc]);
   return <SetupForm api={api} onComplete={onComplete} onCancel={onCancel} />;
 }
-export function SetupInteraction({ interaction, submit, cancel }: PluginPendingInteractionProps) {
-  return <SetupSection originThreadId={interaction.threadId} onComplete={async state => { await submit({ revision: state.revision }); }} onCancel={cancel} />;
+export function SetupInteraction({ submit, cancel }: PluginPendingInteractionProps) {
+  return <SetupSection onComplete={async state => { await submit({ revision: state.revision }); }} onCancel={cancel} />;
 }

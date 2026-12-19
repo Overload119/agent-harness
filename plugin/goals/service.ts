@@ -1,198 +1,260 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { randomUUID } from "node:crypto";
-import { CronExpressionParser } from "cron-parser";
 import { z } from "zod";
-import { defaultConfiguration, goalSchema, saveGoalSchema, setupInputSchema, weekOf, type Configuration, type SetupInput, type SetupState, type Snapshot } from "./contract";
-import { assertOwned, automationName, AutomationCommandError, scheduleArgs, type RunAutomation } from "./automation";
+import { isGoalOwnerTitle } from "../threads-model";
+import { pluginDatabase } from "../database";
+import { pauseOldAutomation, runAutomation, type RunAutomation } from "./automation";
+import { assignSchema, CODE_HOST_LABELS, defaultSources, parseGoals, saveSchema, setupInputSchema, sourcesSchema, statusSchema, upgradeSources,
+  type Goal, type GoalList, type Pm, type SetupInput, type SetupState, type Snapshot, type Sources, type Status } from "./contract";
 
-type State = SetupState & { owner: string; threadCreationAttempted: boolean; scheduleCreationAttempted: boolean };
-type Features = { sideChats: boolean; standingInstructions: boolean };
-export function createGoalsService(bb: BbPluginApi, run: RunAutomation, features: { get(): Promise<Features>; set(value: Features): Promise<unknown> }) {
-  // One queue covers setup and goal writes; all read/compare/write operations are
-  // serialized in the plugin runtime. KV persists through plugin reloads in BB.
-  let tail: Promise<unknown> = Promise.resolve();
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = tail.then(work); tail = next.catch(() => undefined); return next;
+/** Unowned is stored as an empty owner, so it can be a primary key. */
+const key = (owner: string | null) => owner ?? "";
+const ownerOf = (stored: string) => stored === "" ? null : stored;
+
+type Row = { id: string; owner: string; position: number; text: string; details: string; lower: number; status: Status; note: string | null; statusAt: string | null };
+
+/** The KV keys of the week-based goals (Agent Harness 0.4 and earlier). Read once by the migration, then deleted. */
+export const OLD_SETUP_KEY = "goals-setup";
+export const OLD_GOALS_PREFIX = "goals:";
+const oldGoalsSchema = z.object({ threadId: z.string(), text: z.string(), updatedAt: z.string().nullable() }).passthrough();
+const oldSetupSchema = z.object({
+  revision: z.number().int().nonnegative().catch(0),
+  configuration: z.object({ targetThreadId: z.string().catch(""), sources: z.unknown() }).passthrough().partial().catch({}),
+  automationId: z.string().nullable().catch(null),
+  automationProjectId: z.string().nullable().catch(null),
+  owner: z.string().nullable().catch(null),
+}).passthrough();
+const SETUP_KEY = "brief-setup";
+const MIGRATED = "migrated_week_goals";
+
+/**
+ * Goals with owners. Each goal is a row with a stable ID (`g1`, `g2`, …) and an owner: a `PM: …` or `PM Lead: …`
+ * thread, or Unowned. Each owner's list has its own revision, so saving one PM's goals never conflicts with another's.
+ * Nothing reads goals on a schedule; briefs run only on request.
+ */
+export function createGoalsService(bb: BbPluginApi, { automation = runAutomation, onChange }: {
+  /** The BB automation CLI, used once by the migration to pause the 0.4 brief schedule. */
+  automation?: RunAutomation;
+  /** Called after every change to goals, after the `goals-changed` event. */
+  onChange?: () => void;
+} = {}) {
+  const db = pluginDatabase(bb);
+
+  const listRows = db.prepare(`SELECT owner, revision, updated_at AS updatedAt FROM goal_lists`);
+  const listRow = db.prepare(`SELECT revision FROM goal_lists WHERE owner = ?`);
+  const putList = db.prepare(`INSERT INTO goal_lists (owner, revision, updated_at) VALUES (@owner, @revision, @updatedAt)
+    ON CONFLICT(owner) DO UPDATE SET revision = excluded.revision, updated_at = excluded.updated_at`);
+  const goalRows = db.prepare(`SELECT id, owner, position, text, details, lower, status, note, status_at AS statusAt
+    FROM goal_items ORDER BY owner, position`);
+  const goalRow = db.prepare(`SELECT id, owner, position, text, details, lower, status, note, status_at AS statusAt FROM goal_items WHERE id = ?`);
+  const ownerGoals = db.prepare(`SELECT id, owner, position, text, details, lower, status, note, status_at AS statusAt
+    FROM goal_items WHERE owner = ? ORDER BY position`);
+  const putGoal = db.prepare(`INSERT INTO goal_items (id, owner, position, text, details, lower, status, note, status_at)
+    VALUES (@id, @owner, @position, @text, @details, @lower, @status, @note, @statusAt)
+    ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, position = excluded.position, text = excluded.text,
+      details = excluded.details, lower = excluded.lower, status = excluded.status, note = excluded.note, status_at = excluded.status_at`);
+  const removeGoal = db.prepare(`DELETE FROM goal_items WHERE id = ?`);
+  const lastPosition = db.prepare(`SELECT COALESCE(MAX(position), -1) AS last FROM goal_items WHERE owner = ?`);
+  const meta = db.prepare(`SELECT value FROM goal_meta WHERE key = ?`);
+  const putMeta = db.prepare(`INSERT INTO goal_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+
+  const nextId = () => {
+    const value = (meta.get("next_goal") as { value: number } | undefined)?.value ?? 1;
+    putMeta.run("next_goal", value + 1);
+    return `g${value}`;
   };
-  let active: State | undefined;
-  const persist = async (state: State) => { await bb.storage.kv.set("goals-setup", state); active = structuredClone(state); };
-  async function load(): Promise<State> {
-    const stored = await bb.storage.kv.get<State>("goals-setup");
-    return stored ?? { revision: 0, configuration: defaultConfiguration(), automationId: null, automationProjectId: null,
-      pending: false, error: null, owner: "", threadCreationAttempted: false, scheduleCreationAttempted: false };
-  }
-  async function readSetup(): Promise<SetupState> {
-    const state = await load();
-    return { revision: state.revision, configuration: { ...state.configuration, ...await features.get() },
-      automationId: state.automationId, automationProjectId: state.automationProjectId, pending: state.pending, error: state.error };
-  }
-  async function validate(raw: SetupInput): Promise<Configuration> {
-    const { expectedRevision, configuration } = setupInputSchema.parse(raw);
-    const state = await load();
-    if (expectedRevision !== state.revision) throw new Error("Setup changed in another window. Reload setup before applying.");
-    const config = structuredClone(configuration);
-    if (!config.enabled) return config;
-    if (!config.projectId || !config.environmentId) throw new Error("Choose a project and environment for Goals.");
-    const environment = await bb.sdk.environments.get({ environmentId: config.environmentId });
-    if (environment.projectId !== config.projectId || environment.status !== "ready") throw new Error("Choose a ready environment in the selected project.");
-    if (config.targetThreadId) {
-      const thread = await bb.sdk.threads.get({ threadId: config.targetThreadId });
-      if (thread.projectId !== config.projectId || thread.environmentId !== config.environmentId || thread.archivedAt !== null || thread.deletedAt !== null) {
-        throw new Error("Choose an active, unarchived thread in the selected project and environment.");
-      }
-    }
-    for (const projectId of config.sources.bbProjectIds) await bb.sdk.projects.get({ projectId });
-    if (config.sources.gitlab) {
-      if (!/^[a-zA-Z0-9.-]+(?::\d+)?$/.test(config.sources.gitlab.host)) throw new Error("GitLab host must be a hostname without a URL or credentials.");
-      if (!config.sources.gitlab.repositories.length || config.sources.gitlab.repositories.some(repo => !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repo))) throw new Error("Enter GitLab repositories as group/project paths.");
-    }
-    if (config.schedule.enabled) {
-      if (config.schedule.cron.trim().split(/\s+/).length !== 5) throw new Error("Use a five-field cron schedule.");
-      CronExpressionParser.parse(config.schedule.cron, { tz: config.timezone });
-      if (!config.execution.providerId && !config.execution.model) {
-        if (config.targetThreadId) {
-          const thread = await bb.sdk.threads.get({ threadId: config.targetThreadId });
-          const defaults = await bb.sdk.threads.defaultExecutionOptions({ threadId: config.targetThreadId });
-          if (defaults) config.execution = { providerId: thread.providerId, model: defaults.model, reasoning: defaults.reasoningLevel, permissionMode: defaults.permissionMode };
-        } else {
-          const defaults = await bb.sdk.projects.defaultExecutionOptions({ projectId: config.projectId });
-          if (defaults) config.execution = { providerId: defaults.providerId, model: defaults.model, reasoning: defaults.reasoningLevel, permissionMode: defaults.permissionMode };
+  const bump = (owner: string | null, now: string) => {
+    const current = (listRow.get(key(owner)) as { revision: number } | undefined)?.revision ?? 0;
+    putList.run({ owner: key(owner), revision: current + 1, updatedAt: now });
+  };
+  const toGoal = (row: Row): Goal => ({ id: row.id, owner: ownerOf(row.owner), text: row.text, details: row.details, lower: !!row.lower,
+    status: row.status, note: row.note, statusAt: row.statusAt });
+
+  /**
+   * The week-based goals of Agent Harness 0.4 become Unowned goals, in their order, once. The text comes from the
+   * configured Goals thread's record, or else the newest saved record. Only the evidence sources of the old setup
+   * still apply; the target thread, schedule, timezone and execution settings are dropped.
+   */
+  async function migrate() {
+    const oldKeys = (await bb.storage.kv.list(OLD_GOALS_PREFIX)).filter(stored => stored.startsWith(OLD_GOALS_PREFIX));
+    const oldSetup = oldSetupSchema.safeParse(await bb.storage.kv.get(OLD_SETUP_KEY));
+    if (!(meta.get(MIGRATED) as { value: number } | undefined)) {
+      const records = (await Promise.all(oldKeys.map(async stored => oldGoalsSchema.safeParse(await bb.storage.kv.get(stored)))))
+        .flatMap(result => result.success && result.data.text.trim() ? [result.data] : []);
+      const target = oldSetup.success ? oldSetup.data.configuration.targetThreadId : undefined;
+      const chosen = records.find(record => target && record.threadId === target)
+        ?? records.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0];
+      db.transaction(() => {
+        if (chosen) {
+          const parsed = parseGoals(chosen.text);
+          const start = (lastPosition.get("") as { last: number }).last + 1;
+          parsed.forEach((goal, index) => putGoal.run({ id: nextId(), owner: "", position: start + index, ...goal, lower: goal.lower ? 1 : 0,
+            status: "none", note: null, statusAt: null }));
+          if (parsed.length) bump(null, chosen.updatedAt ?? new Date().toISOString());
         }
-      }
-      if (!config.execution.providerId || !config.execution.model) throw new Error("Choose a provider and model before enabling scheduled briefs.");
-      const providers = await bb.sdk.providers.list({ environmentId: config.environmentId });
-      if (!providers.some(provider => provider.id === config.execution.providerId && provider.available)) throw new Error("The selected provider is unavailable in this environment.");
+        putMeta.run(MIGRATED, 1);
+      })();
+      if (chosen) bb.log.info(`Moved the week-based goals of thread ${chosen.threadId} into Unowned goals.`);
     }
-    return config;
+    if (oldSetup.success) {
+      if (await bb.storage.kv.get(SETUP_KEY) === undefined) {
+        const sources = sourcesSchema.safeParse(upgradeSources(oldSetup.data.configuration.sources));
+        await bb.storage.kv.set(SETUP_KEY, { revision: sources.success ? oldSetup.data.revision : 0, sources: sources.success ? sources.data : defaultSources() });
+      }
+      // One attempt: the old setup is deleted below, so a failed pause is reported once and never retried.
+      if (oldSetup.data.automationId) {
+        const result = await pauseOldAutomation(automation, oldSetup.data.automationId, oldSetup.data.automationProjectId, oldSetup.data.owner);
+        if (result.paused) bb.log.info(result.message); else bb.log.warn(result.message);
+      }
+    }
+    // Deleted last, so a failure above leaves the old data for the next start.
+    for (const stored of oldKeys) await bb.storage.kv.delete(stored);
+    if (oldSetup.success) await bb.storage.kv.delete(OLD_SETUP_KEY);
+  }
+
+  /** Live PM threads, for the panel's tree and to name owners. A failed listing leaves the tree empty, not the goals. */
+  async function pms(): Promise<Pm[]> {
+    const found: Pm[] = [];
+    try {
+      for (let offset = 0; offset < 2000; offset += 200) {
+        const page = await bb.sdk.threads.list({ archived: false, limit: 200, offset });
+        for (const thread of page) {
+          const title = thread.title ?? thread.titleFallback ?? "";
+          if (isGoalOwnerTitle(title) && thread.visibility !== "hidden") found.push({ id: thread.id, title, parentThreadId: thread.parentThreadId ?? null });
+        }
+        if (page.length < 200) break;
+      }
+    } catch (cause) { bb.log.warn(`Could not list PM threads: ${cause instanceof Error ? cause.message : String(cause)}`); }
+    return found;
+  }
+
+  function lists(): GoalList[] {
+    const byOwner = new Map<string, GoalList>([["", { owner: null, revision: 0, updatedAt: null, goals: [] }]]);
+    for (const row of listRows.all() as { owner: string; revision: number; updatedAt: string | null }[]) {
+      byOwner.set(row.owner, { owner: ownerOf(row.owner), revision: row.revision, updatedAt: row.updatedAt, goals: [] });
+    }
+    for (const row of goalRows.all() as Row[]) {
+      if (!byOwner.has(row.owner)) byOwner.set(row.owner, { owner: ownerOf(row.owner), revision: 0, updatedAt: null, goals: [] });
+      byOwner.get(row.owner)!.goals.push(toGoal(row));
+    }
+    return [...byOwner.values()];
+  }
+  async function read(): Promise<Snapshot> {
+    const live = await pms();
+    // An owner that is not a live PM thread (renamed, archived) is still named, so its goals are not lost from view.
+    const missing = lists().flatMap(list => list.owner && list.goals.length && !live.some(pm => pm.id === list.owner) ? [list.owner] : []);
+    const others = await Promise.all(missing.map(id => bb.sdk.threads.get({ threadId: id }).then(
+      thread => ({ id, title: thread.title ?? thread.titleFallback ?? id, parentThreadId: thread.parentThreadId ?? null }),
+      () => ({ id, title: `Thread ${id} (not found)`, parentThreadId: null }))));
+    return { lists: lists(), pms: [...live, ...others] };
+  }
+  const changed = () => { bb.realtime.publish("goals-changed", {}); onChange?.(); };
+  async function requireOwner(owner: string | null) {
+    if (owner) await bb.sdk.threads.get({ threadId: owner }).catch(() => { throw new Error(`Thread ${owner} not found. A goal's owner is a PM thread ID, or Unowned.`); });
+  }
+
+  async function save(raw: unknown): Promise<Snapshot> {
+    const input = saveSchema.parse(raw);
+    await requireOwner(input.owner);
+    db.transaction(() => {
+      const revision = (listRow.get(key(input.owner)) as { revision: number } | undefined)?.revision ?? 0;
+      if (input.expectedRevision !== revision) {
+        throw new Error("These goals changed in another window. Reload the saved goals before saving again; your draft is still here.");
+      }
+      const existing = ownerGoals.all(key(input.owner)) as Row[];
+      const parsed = parseGoals(input.text);
+      // A goal keeps its ID and its PM's status when its text is unchanged, or, failing that, when it was reworded in place.
+      const kept: (Row | undefined)[] = parsed.map(() => undefined);
+      const used = new Set<string>();
+      parsed.forEach((goal, index) => {
+        const same = existing.find(row => !used.has(row.id) && row.text === goal.text);
+        if (same) { kept[index] = same; used.add(same.id); }
+      });
+      parsed.forEach((_, index) => {
+        const inPlace = existing[index];
+        if (!kept[index] && inPlace && !used.has(inPlace.id) && !parsed.some(goal => goal.text === inPlace.text)) { kept[index] = inPlace; used.add(inPlace.id); }
+      });
+      for (const row of existing) if (!used.has(row.id)) removeGoal.run(row.id);
+      parsed.forEach((goal, position) => {
+        const row = kept[position];
+        putGoal.run({ id: row?.id ?? nextId(), owner: key(input.owner), position, text: goal.text, details: goal.details, lower: goal.lower ? 1 : 0,
+          status: row?.status ?? "none", note: row?.note ?? null, statusAt: row?.statusAt ?? null });
+      });
+      putList.run({ owner: key(input.owner), revision: revision + 1, updatedAt: new Date().toISOString() });
+    })();
+    changed();
+    return read();
+  }
+  async function assign(raw: unknown): Promise<Snapshot> {
+    const input = assignSchema.parse(raw);
+    await requireOwner(input.owner);
+    db.transaction(() => {
+      const row = goalRow.get(input.id) as Row | undefined;
+      if (!row) throw new Error(`Goal ${input.id} not found.`);
+      if (row.owner === key(input.owner)) return;
+      const now = new Date().toISOString();
+      // The new owner has not reported on it yet, so the old owner's status does not travel with the goal.
+      putGoal.run({ ...row, owner: key(input.owner), position: (lastPosition.get(key(input.owner)) as { last: number }).last + 1,
+        status: "none", note: null, statusAt: null });
+      // Both lists changed, so an open draft of either must reload before it saves.
+      bump(ownerOf(row.owner), now);
+      bump(input.owner, now);
+    })();
+    changed();
+    return read();
+  }
+  async function setStatus(raw: unknown): Promise<Snapshot> {
+    const input = statusSchema.parse(raw);
+    const row = goalRow.get(input.id) as Row | undefined;
+    if (!row) throw new Error(`Goal ${input.id} not found.`);
+    // A status is not part of the goal text, so it does not change the list's revision or break an open draft.
+    putGoal.run({ ...row, status: input.status, note: input.note === undefined ? row.note : input.note || null, statusAt: new Date().toISOString() });
+    changed();
+    return read();
+  }
+
+  // Brief sources: where an on-demand brief may look for evidence. Saved only by an explicit apply with the current revision.
+  let tail: Promise<unknown> = Promise.resolve();
+  const serial = <T>(work: () => Promise<T>): Promise<T> => { const next = tail.then(work); tail = next.catch(() => undefined); return next; };
+  async function readSetup(): Promise<SetupState> {
+    const stored = await bb.storage.kv.get<SetupState>(SETUP_KEY);
+    return stored ?? { revision: 0, sources: defaultSources() };
+  }
+  async function validate(raw: SetupInput): Promise<Sources> {
+    const { expectedRevision, sources } = setupInputSchema.parse(raw);
+    if (expectedRevision !== (await readSetup()).revision) throw new Error("Brief sources changed in another window. Reload them before applying.");
+    for (const projectId of sources.bbProjectIds) await bb.sdk.projects.get({ projectId });
+    if (sources.codeHost) {
+      if (!/^[a-zA-Z0-9.-]+(?::\d+)?$/.test(sources.codeHost.host)) throw new Error("Code host must be a hostname without a URL or credentials.");
+      if (!sources.codeHost.repositories.length || sources.codeHost.repositories.some(repo => !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repo))) throw new Error("Enter repositories as owner/name paths.");
+    }
+    return sources;
   }
   async function preview(input: SetupInput) {
-    const configuration = await validate(input);
-    const project = configuration.enabled ? await bb.sdk.projects.get({ projectId: configuration.projectId }) : null;
-    const environment = configuration.enabled ? await bb.sdk.environments.get({ environmentId: configuration.environmentId }) : null;
-    const thread = configuration.enabled && configuration.targetThreadId ? await bb.sdk.threads.get({ threadId: configuration.targetThreadId }) : null;
-    const sourceProjects = configuration.enabled ? await Promise.all(configuration.sources.bbProjectIds.map(async projectId => (await bb.sdk.projects.get({ projectId })).name)) : [];
-    return { configuration, summary: [
-      configuration.enabled ? `Goals in ${project!.name}, environment ${environment!.name || environment!.path || environment!.id}; ${thread?.title || (thread ? thread.id : "create one dedicated idle thread")}.` : "Goals disabled; pause this workflow's schedule if one exists. Saved goals remain.",
-      configuration.enabled && configuration.schedule.enabled ? `Schedule: ${configuration.schedule.cron} in ${configuration.timezone}, using ${configuration.execution.providerId} / ${configuration.execution.model}; permissions: ${configuration.execution.permissionMode}; reasoning: ${configuration.execution.reasoning || "provider default"}.` : "No scheduled briefs.",
-      `Week starts Monday in ${configuration.timezone}.`,
-      `BB evidence: ${sourceProjects.join(", ") || "disabled"}. GitLab: ${configuration.sources.gitlab ? configuration.sources.gitlab.host + "/" + configuration.sources.gitlab.repositories.join(", ") : "disabled"}. Slack: ${configuration.sources.slack ? configuration.sources.slack.workspace + " (" + (configuration.sources.slack.channels.join(", ") || "all accessible channels") + ")" : "disabled"}.`,
-      ...(configuration.sources.guidance ? [`Additional evidence guidance: ${configuration.sources.guidance}`] : []),
-      `Side chats ${configuration.sideChats ? "on" : "off"}; standing instructions ${configuration.standingInstructions ? "on" : "off"}.`,
-      "External source access is checked by the first brief using that agent's connected tools. Setup does not read credentials or personal goals.",
+    const sources = await validate(input);
+    const projects = await Promise.all(sources.bbProjectIds.map(async projectId => (await bb.sdk.projects.get({ projectId })).name));
+    return { sources, summary: [
+      `BB projects: ${projects.join(", ") || "none"}.`,
+      `Code host: ${sources.codeHost ? `${CODE_HOST_LABELS[sources.codeHost.kind]} at ${sources.codeHost.host} (${sources.codeHost.repositories.join(", ")})` : "off"}.`,
+      `Slack: ${sources.slack ? `${sources.slack.workspace} (${sources.slack.channels.join(", ") || "all accessible channels"})` : "off"}.`,
+      ...(sources.guidance ? [`Additional evidence guidance: ${sources.guidance}`] : []),
+      "A brief runs only when you ask for one. It checks access with the agent's own connected tools; setup reads no credentials.",
     ] };
   }
-  async function owned(state: State) {
-    const item = assertOwned(await run(["show", state.automationId!, "--project", state.automationProjectId!]), state.owner);
-    if (item.id !== state.automationId || item.projectId !== state.automationProjectId) throw new Error("Automation identity mismatch.");
-    return item;
-  }
-  async function apply(input: SetupInput): Promise<SetupState> {
-    return serial(async () => {
-      const config = await validate(input);
-      const state = await load();
-      state.owner ||= randomUUID();
-      // Disabling or retargeting always pauses the known owned schedule first.
-      if (state.automationId) {
-        await owned(state);
-        await run(["pause", state.automationId, "--project", state.automationProjectId!]);
-      }
-      if (state.automationProjectId && state.automationProjectId !== config.projectId) {
-        state.automationId = null; state.automationProjectId = null;
-        state.scheduleCreationAttempted = false;
-      }
-      state.revision++;
-      state.configuration = config; state.pending = true; state.error = null;
-      if (config.enabled && config.targetThreadId) state.threadCreationAttempted = false;
-      await persist(state);
-      try {
-        if (config.enabled && !config.targetThreadId) {
-          if (state.threadCreationAttempted) throw new Error("A previous thread creation has an uncertain result. Select its existing thread before retrying; setup will not create a duplicate.");
-          state.threadCreationAttempted = true; await persist(state);
-          const thread = await bb.sdk.threads.spawn({ projectId: config.projectId, environment: { type: "reuse", environmentId: config.environmentId },
-            input: [], title: "Weekly goals", ...(config.execution.providerId ? { providerId: config.execution.providerId } : {}),
-            ...(config.execution.model ? { model: config.execution.model } : {}), pluginMetadata: { goalsWorkflow: state.owner } });
-          config.targetThreadId = thread.id;
-          state.threadCreationAttempted = false;
-          await persist(state); // Save identity before any later operation can fail.
-        }
-        if (config.enabled && config.schedule.enabled) {
-          if (!state.automationId) {
-            const items = z.array(z.object({ id: z.string(), projectId: z.string(), name: z.string() }).passthrough()).parse(await run(["list", "--project", config.projectId]));
-            const matches = items.filter(item => item.name === automationName(state.owner));
-            if (matches.length > 1) throw new Error("More than one workflow schedule exists. Resolve duplicates in BB Automations before retrying.");
-            if (matches[0]) {
-              const item = assertOwned(await run(["show", matches[0].id, "--project", config.projectId]), state.owner);
-              state.automationId = item.id; state.automationProjectId = config.projectId;
-              await persist(state);
-            } else {
-              if (state.scheduleCreationAttempted) throw new Error(`A previous schedule creation has an uncertain result. Look for ${automationName(state.owner)} in BB Automations; setup will not create a duplicate.`);
-              state.scheduleCreationAttempted = true; await persist(state);
-              let created: unknown;
-              try { created = await run(["create", "--project", config.projectId, "--disabled", ...scheduleArgs(config, state.owner)]); }
-              catch (cause) {
-                if (cause instanceof AutomationCommandError && !cause.uncertain) { state.scheduleCreationAttempted = false; await persist(state); }
-                throw cause;
-              }
-              const item = assertOwned(created, state.owner);
-              state.automationId = item.id; state.automationProjectId = config.projectId;
-              await persist(state);
-            }
-          }
-          await owned(state);
-          await run(["pause", state.automationId!, "--project", config.projectId]);
-          await run(["update", state.automationId!, "--project", config.projectId, ...scheduleArgs(config, state.owner)]);
-        }
-        await features.set({ sideChats: config.sideChats, standingInstructions: config.standingInstructions });
-        // Publish the final configuration before the scheduler can submit a turn.
-        state.pending = false; state.error = null; await persist(state);
-        if (config.enabled && config.schedule.enabled && state.automationId) {
-          await run(["resume", state.automationId, "--project", config.projectId]);
-          const resumed = await owned(state);
-          if (!resumed.enabled || resumed.execution.targetThreadId !== config.targetThreadId) throw new Error("Schedule verification failed. Inspect BB Automations before retrying.");
-        }
-        return readSetup();
-      } catch (error) {
-        state.pending = true; state.error = error instanceof Error ? error.message : String(error);
-        await persist(state);
-        throw new Error(`Setup is incomplete: ${state.error} Reload setup before retrying. Goals were preserved.`);
-      }
-    });
-  }
-  async function readGoals(threadId: string): Promise<Snapshot> {
-    const state = await load(); const config = state.configuration;
-    if (!config.enabled || config.targetThreadId !== threadId) throw new Error("Goals are available only in the configured Goals thread.");
-    if (state.pending) throw new Error("Finish or repair Agent Harness setup before running a brief or editing goals.");
-    const goals = goalSchema.parse(await bb.storage.kv.get(`goals:${threadId}`) ?? {
-      threadId, text: "", weekOf: null, timezone: config.timezone, revision: 0, updatedAt: null,
-    });
-    const currentWeek = weekOf(config.timezone);
-    return { setupRevision: state.revision, goals, currentWeek, timezone: config.timezone, stale: goals.weekOf !== null && (goals.weekOf !== currentWeek || goals.timezone !== config.timezone),
-      schedule: config.schedule.enabled ? `${config.schedule.cron} (${config.timezone})` : "Manual briefs only", configuration: config };
-  }
-  const saveGoals = (raw: z.infer<typeof saveGoalSchema>) => serial(async () => {
-    const input = saveGoalSchema.parse(raw); const current = await readGoals(input.threadId);
-    if (current.goals.revision !== input.expectedRevision) throw new Error("Goals changed in another window. Reload saved goals; your draft is still here.");
-    if (input.expectedWeek !== current.currentWeek || input.expectedTimezone !== current.timezone) throw new Error("The week or timezone changed. Reload and confirm the goals before saving.");
-    await bb.storage.kv.set(`goals:${input.threadId}`, { threadId: input.threadId, text: input.text, weekOf: current.currentWeek,
-      timezone: current.timezone, revision: current.goals.revision + 1, updatedAt: new Date().toISOString() });
-    return readGoals(input.threadId);
+  const apply = (input: SetupInput) => serial(async () => {
+    const sources = await validate(input);
+    const next = { revision: (await readSetup()).revision + 1, sources };
+    await bb.storage.kv.set(SETUP_KEY, next);
+    return next;
   });
-  async function options(projectId?: string) {
-    const [projects, environments, threads, providers] = await Promise.all([
-      bb.sdk.projects.list({ includePersonal: true }),
-      projectId ? bb.sdk.environments.list({ projectId, status: "ready", limit: 200 }) : [],
-      projectId ? bb.sdk.threads.list({ projectId, archived: false, limit: 200 }) : [],
-      bb.sdk.providers.list(),
-    ]);
-    return { projects: projects.map(p => ({ id: p.id, label: p.name })),
-      environments: environments.map(e => ({ id: e.id, label: e.name || e.path || e.id })),
-      threads: threads.filter(t => t.deletedAt === null && t.archivedAt === null).map(t => ({ id: t.id, label: t.title || t.id, environmentId: t.environmentId })),
-      providers: providers.filter(p => p.available).map(p => ({ id: p.id, label: p.displayName })),
-      truncated: environments.length === 200 || threads.length === 200 };
-  }
-  return { readSetup, preview, apply, readGoals, saveGoals, options,
-    initialize: async () => { active = await load(); },
-    target: () => active?.configuration.enabled && !active.pending ? active.configuration.targetThreadId : "",
+  const projects = async () => (await bb.sdk.projects.list({ includePersonal: true })).map(project => ({ id: project.id, label: project.name }));
+
+  return {
+    /** Moves the week-based goals of an older version into Unowned. Call once before serving requests. */
+    migrate,
+    read, save, assign, setStatus,
+    /** Every goal, read straight from the database with no thread lookups. */
+    goals: (): Goal[] => (goalRows.all() as Row[]).map(toGoal),
+    readSetup, preview, apply, projects,
   };
 }
 export type GoalsService = ReturnType<typeof createGoalsService>;

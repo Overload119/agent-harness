@@ -1,13 +1,13 @@
 # Branch checkpoints
 
 Use checkpoints when the request calls for separate branches, Git Spice stacks,
-or explicit MR ordering. Do not introduce a stack merely to match task IDs.
+or explicit PR ordering. Do not introduce a stack merely to match task IDs.
 
 Each checkpoint maps to exactly one branch and records:
 
 - Stable ID (`CP-001`), goal, and contained task IDs.
 - `Git Spice Branch:`, `Base:`, and `Stack Position:`.
-- Concrete exit criteria, verification, and expected commit/MR state.
+- Concrete exit criteria, verification, and expected commit/PR state.
 
 Assign every implementation unit to exactly one checkpoint with
 `Checkpoint: CP-001`. Put final verification in the topmost implementation

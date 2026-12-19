@@ -2,13 +2,18 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { experimental_NewThreadComposer as NewThreadComposer, type NewThreadRequest, ThreadChat, useRpc, useSdk,
   experimental_useSidebarThreads as useSidebarThreads, experimental_ThreadStatusGlyph as ThreadStatusGlyph,
   experimental_useTabVisible as useTabVisible, experimental_ThreadActionsMenu as ThreadActionsMenu,
-  experimental_Icon as Icon, type PluginSidebarThread, type PluginThreadActionTarget } from "@get-bb/plugin-sdk/app";
+  experimental_Icon as Icon, experimental_useAppPanel as useAppPanel, experimental_useFixedTabTarget as useFixedTabTarget, useComposer,
+  type PluginSidebarThread, type PluginThreadActionTarget } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import type { rpcContract } from "../server";
 import type { Question, QuestionsPage } from "./questions";
 
+import { readStored, readStoredText, removeStored, writeStored } from "./browser-store";
 import { prepareQuestionDraft, sendQuestionDraft, type QuestionDraft } from "./question-draft";
+import { SectionHeading, useSectionOpen } from "./section-heading";
+import { ThreadsBelow } from "./hierarchy/threads-below-view";
+import { clearSideChatRequest, OPEN_SIDE_CHAT_EVENT, pendingSideChatRequest, SIDE_CHAT_REQUEST_EVENT, SIDE_CHATS_TAB, takeOpenSideChatEvent } from "./side-chat-focus";
 
 const sendingDrafts = new Map<string, Promise<void>>();
 const draftChangeEvent = "agent-harness:side-chat-drafts-changed";
@@ -19,7 +24,7 @@ function subscribeToDrafts(listener: () => void) {
 }
 
 function storedDrafts(storageKey: string): QuestionDraft[] {
-  return JSON.parse(window.sessionStorage.getItem(storageKey) ?? "[]") as QuestionDraft[];
+  return readStored<QuestionDraft[]>("session", storageKey, []);
 }
 
 // bb's thread menu target. Hidden side chats are usually missing from the
@@ -37,6 +42,37 @@ const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "
 const startedFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const fullStartedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "long" });
 
+/** Mounted once for the app: takes another view's request to open a side chat. Renders nothing. */
+export function SideChatRequests() {
+  useEffect(() => {
+    const take = (event: Event) => takeOpenSideChatEvent(event);
+    window.addEventListener(OPEN_SIDE_CHAT_EVENT, take);
+    return () => window.removeEventListener(OPEN_SIDE_CHAT_EVENT, take);
+  }, []);
+  return null;
+}
+
+/**
+ * Mounted in each thread's composer only to reach that thread's side panel.
+ * It opens the Side chats tab on the requested chat once this thread is the
+ * one the request names. Renders nothing.
+ */
+export function SideChatOpener() {
+  const composer = useComposer();
+  const threadId = composer.scope.kind === "new-thread" ? null : composer.scope.threadId;
+  const panel = useAppPanel();
+  useEffect(() => {
+    const attempt = () => {
+      const request = pendingSideChatRequest(threadId);
+      if (request && panel.openTab({ tab: SIDE_CHATS_TAB, target: request })) clearSideChatRequest();
+    };
+    attempt();
+    window.addEventListener(SIDE_CHAT_REQUEST_EVENT, attempt);
+    return () => window.removeEventListener(SIDE_CHAT_REQUEST_EVENT, attempt);
+  }, [threadId, panel]);
+  return null;
+}
+
 // A source switch must discard selection, request generations and loading state.
 export function QuestionsPanel({ threadId }: { threadId: string }) {
   return <Questions key={threadId} sourceThreadId={threadId} />;
@@ -47,8 +83,9 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
   const sdk = useSdk();
   const [items, setItems] = useState<Question[] | null>(null);
   const storageKey = `agent-harness:side-chat-drafts:${sourceThreadId}`;
-  const saved = useSyncExternalStore(subscribeToDrafts, () => window.sessionStorage.getItem(storageKey));
-  const drafts: QuestionDraft[] = JSON.parse(saved ?? "[]");
+  // The snapshot is the stored text, which stays the same value between changes; the parsed list is derived from it.
+  useSyncExternalStore(subscribeToDrafts, () => readStoredText("session", storageKey));
+  const drafts = storedDrafts(storageKey);
   const [sendError, setSendError] = useState<{ key: string; message: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(() => drafts[0]?.key ?? null);
   const draft = drafts.find(item => item.key === selected);
@@ -59,6 +96,7 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [archiving, setArchiving] = useState<string | null>(null);
+  const [listOpen, toggleList] = useSectionOpen("agent-harness:side-chats-open");
   const archivePending = useRef(false);
   const restoring = useRef(new Set<string>());
   const currentItems = useRef(items);
@@ -70,6 +108,13 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
   const { threads: liveThreads } = useSidebarThreads();
   const live = useMemo(() => new Map(liveThreads.map(thread => [thread.id, thread])), [liveThreads]);
   const visible = useTabVisible();
+  // Another view asked for one chat: show it. It need not be on the loaded page of the list.
+  const target = useFixedTabTarget(SIDE_CHATS_TAB);
+  useEffect(() => {
+    if (!target) return;
+    setSelected(target.target.chatId);
+    target.clear();
+  }, [target?.sequence]);
   const selectedUnread = selected !== null && live.get(selected)?.isUnread === true;
 
   // An embedded chat does not mark itself read; without this the open chat keeps its unread dot.
@@ -125,8 +170,8 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
   }, [rpc, sourceThreadId, pageCount, refreshKey]);
 
   function saveDrafts(next: QuestionDraft[]) {
-    if (next.length) window.sessionStorage.setItem(storageKey, JSON.stringify(next));
-    else window.sessionStorage.removeItem(storageKey);
+    if (next.length) writeStored("session", storageKey, next);
+    else removeStored("session", storageKey);
     window.dispatchEvent(new Event(draftChangeEvent));
   }
 
@@ -216,18 +261,20 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
   }
 
   return <div className="questions-panel">
-    <div className="questions-toolbar">
-      <span className="questions-heading">Side chats</span>
-      <button type="button" onClick={() => void create()} disabled={creating}>
-        {creating ? "Starting…" : "+ New chat"}
-      </button>
-    </div>
+    <ThreadsBelow threads={liveThreads} threadId={sourceThreadId} />
+    {/* The count is shown only when every chat is loaded: the list is read in pages, and a page does not say how many follow. */}
+    <SectionHeading title="Side chats" open={listOpen} onToggle={toggleList}
+      count={[items && !hasMore && items.length > 0 ? String(items.length) : null, drafts.length ? `${drafts.length} unsent` : null].filter(Boolean).join(" · ")}
+      action={<button type="button" className="questions-actions" title="New chat" aria-label="New chat" disabled={creating} onClick={() => void create()}>
+        <Icon name="Plus" className="size-4" aria-hidden="true" />
+      </button>} />
     {error && <div className="questions-error" role="alert">
       {error} <button type="button" onClick={() => setRefreshKey(key => key + 1)}>Refresh</button>
     </div>}
     {items === null && !error && <p className="questions-empty" role="status">Loading side chats…</p>}
     {items?.length === 0 && !drafts.length && <p className="questions-empty">Start a side chat about this thread.</p>}
-    <Tooltip.Provider delayDuration={300}>
+    {/* Closing the section hides only the list. The open chat, or a new draft's composer, stays and takes the freed height. */}
+    {listOpen && <Tooltip.Provider delayDuration={300}>
       <nav className="questions-list" aria-label="Side chats">
         {drafts.map(item => <div key={item.key} className="questions-row" data-selected={selected === item.key ? "true" : undefined}>
           <button type="button" className="questions-open" aria-current={selected === item.key ? "true" : undefined}
@@ -279,7 +326,7 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
         {hasMore && <button type="button" className="questions-more" disabled={loading}
           onClick={() => setPageCount(count => count + 1)}>{loading ? "Loading…" : "Show more"}</button>}
       </nav>
-    </Tooltip.Provider>
+    </Tooltip.Provider>}
     {draft && sendError?.key === draft.key && <div role="alert" className="questions-error">{sendError.message}</div>}
     {draft && <NewThreadComposer key={draft.key} defaultProjectId={draft.projectId} defaultProviderId={draft.providerId}
       defaultEnvironment={{ type: "reuse", environmentId: draft.environmentId }}

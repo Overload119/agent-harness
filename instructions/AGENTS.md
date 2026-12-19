@@ -27,13 +27,30 @@
 - For a standalone `--notify` among the trailing flags, load `completion-focus`
   at the start to capture the origin, then focus it immediately before the
   final response. For delegation, handle it here and remove it from the prompt.
-- Quoted flags, code examples, and requests to document or change these
-  conventions do not activate them. The exact supported routing flags are
+- For a standalone `--goal` among the trailing flags in BB, first record the
+  request as a goal, then do the work as asked. The owner is the nearest
+  thread at or above this one titled `PM: ` or `PM Lead: ` (`bb status`,
+  `bb thread show <id>`), else Unowned. Read only that list:
+  `bb agent-harness goals get --owner <id> --json` (or `--unowned`). If a goal
+  covers the request, add one indented detail line as its last line unless already
+  there; else add one goal line at the end of the main part, above `Lower
+  Priority` unless the request says lower priority. Write one short outcome
+  sentence in the user's words, without status, references or steps. Change no
+  other character. Save with `bb agent-harness goals set --expected-revision`, passing the
+  full text as one argument (argument array or file), never in shell code. On a
+  conflict, reread, redo the change, and save once more. Give a one-line
+  receipt (line, goal ID or parent goal, owner) only after a successful save;
+  otherwise say it was not recorded and continue. With `--restate` or `--unsure`,
+  state the line and save once the direction is settled. With `--child` or
+  `--sibling`, record it here and drop `--goal` from the forwarded request. Only
+  the user moves goals between owners.
+- Quoted flags, code examples, a command's own `--goal` option, and requests to
+  document or change these conventions do not activate them. The exact supported routing flags are
   `--child` and `--sibling`; do not treat an unknown flag as permission to spawn.
 
 ## Browser preference
 
-Use ordinary research and browser tools by default. Provide useful URLs as
+Use ordinary research and browser tools by default. Give useful URLs as
 labeled Markdown links. Do not open an embedded harness browser unless the user
 requests it. In BB, use `bb browser` only when explicitly requested.
 

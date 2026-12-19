@@ -12,9 +12,11 @@ do not pretend a skill file creates a panel or silently install software.
 
 ## User workflow
 
-1. Open **Side chats** in the source thread's panel and choose **+ New chat**.
-   This creates an idle hidden fork of that exact source with its conversation
-   context. It does not start a task or send a prompt yet.
+1. Open **Side chats** in the source thread's panel and choose **+** (New chat)
+   on the **Side chats** heading. This opens an unsent draft at the source's
+   latest completed turn; the hidden fork with its conversation context is
+   created only when the user sends. Unsent drafts survive a reload of the same
+   window. The caret on the heading hides only the list; the open chat stays.
 2. Enter the question in the native chat composer. The list uses the first
    local user question as its label and preserves it through follow-ups.
    Hover or focus a row to read the full question.
@@ -44,7 +46,7 @@ user text into shell code.
 | Method | Input | Result |
 | --- | --- | --- |
 | `questions` | `sourceThreadId`, optional nonnegative `offset` | `items`, `nextOffset`; follow pages until null |
-| `newQuestion` | `sourceThreadId` | Idle fork's `threadId`; does not send a question |
+| `newQuestion` | `sourceThreadId`, optional `firstMessage` | Fork's `threadId`. Without `firstMessage` the fork stays idle; with it, that text starts the fork's first turn |
 | `archiveQuestion` | `sourceThreadId`, `threadId` | Archives only a related side chat |
 | `restoreQuestion` | `sourceThreadId`, `threadId` | Restores only a related side chat whose source is active |
 

@@ -1,7 +1,7 @@
 # Agent Harness
 
-Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, and optional weekly
-goals with scheduled briefs, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
+Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, thread search, spoiler blocks, goals owned
+by PM threads, and a Decisions tab with product reviews and a Hierarchy view, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
 installing its skills or preferences into this checkout.
 
 ## Install
@@ -15,11 +15,11 @@ bb plugin install git:https://github.com/Overload119/agent-harness.git@main
 For a new installation that follows tagged patches in the current release line:
 
 ```sh
-bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.4.0'
+bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.5.0'
 ```
 
 This range accepts `0.4.x` releases; `@main` follows the latest commits, including
-unreleased work. An exact `@v0.4.0` install stays pinned. Existing `@main` users
+unreleased work. An exact `@v0.5.0` install stays pinned. Existing `@main` users
 can keep their current source. See [CHANGELOG.md](CHANGELOG.md) for release and
 upgrade notes, and [RELEASING.md](RELEASING.md) for the publication process.
 
@@ -60,11 +60,12 @@ bb plugin update agent-harness
 Review and confirm the proposed update. BB follows the installed branch, builds
 and reloads a compatible version. Use `bb plugin source agent-harness` to check
 its resolved commit afterward. Git tags or exact commit installs are pinned;
-the same update command also works for Git release-range installs such as `@^0.4.0`.
+the same update command also works for Git release-range installs such as `@^0.5.0`.
 
 Updates keep the same plugin ID and BB-managed settings/storage. This release
-preserves Goals configuration, saved goal text, schedule identities and feature
-preferences. It does not rerun setup or change the existing automation. New
+moves saved week-based goal text into Unowned goals, keeps the evidence sources
+and feature preferences, and pauses the old Goals brief automation once if it is
+the harness's own. It never deletes it; the plugin log says what happened. New
 child-composer preferences start with defaults until the first successful child
 creation; preferences from a separate plugin are not imported. Start a new agent
 session if it still lists old skills.
@@ -83,19 +84,24 @@ Run this inside a BB thread to open the setup form:
 bb agent-harness setup
 ```
 
-The same form is available in **Settings → Agent Harness → Setup**. From an
-ordinary terminal, pass `--thread <id>` or use settings. Choose features, a Goals
-destination, timezone, evidence sources, and an optional schedule. Review the
-summary, then apply. Installation itself creates no Goals thread or automation.
+The same form is available in **Settings → Agent Harness → Brief sources**. From an
+ordinary terminal, pass `--thread <id>` or use settings. Choose where an on-request
+goals brief may look for evidence: BB projects, GitHub or GitLab repositories, Slack channels,
+and guidance. Review the summary, then apply. Installation creates no threads and
+no automations.
 
-The optional Goals pane saves exact goal text with revision/week/timezone checks.
-Scheduled briefs use BB Automations and the generalized `weekly-goals-brief`
-skill. Re-running setup updates its owned schedule and preserves goals. External
-GitLab/Slack access is checked by the first brief through existing agent tools;
-setup does not copy credentials or existing personal goal data.
+Goals live on the **Goals** page in BB's navigation rail. Each goal has a stable
+ID (`g1`, `g2`, …) and an owner: a thread titled `PM: …` or `PM Lead: …`, or
+Unowned. There are no weeks and no schedule; a brief runs only when you ask for
+one. A PM reports progress with `bb agent-harness goals status`, and the `--goal`
+request suffix adds a request to the right list. External code-host and Slack access is
+checked by a brief through existing agent tools; setup copies no credentials and
+imports no personal goal data. See [Goals and brief sources](plugin/goals/README.md).
 
-See [Goals setup and recovery](plugin/goals/README.md) for manual-only mode,
-CLI JSON configuration, calendar behavior, and incomplete-operation recovery.
+The **Decisions** tab lists the choices and finished UI work that wait on you,
+sorted by blocking and by goal. Agents record them with
+`bb agent-harness decisions add`; your answer goes back to the asking thread. See
+[Decisions, product reviews and the Hierarchy view](plugin/decisions/README.md).
 
 ## What it includes
 
@@ -104,7 +110,7 @@ CLI JSON configuration, calendar behavior, and incomplete-operation recovery.
 | `user-scenarios` | Explain behavior through verified user steps, conditions, and before/after results. |
 | `explain-inline` | Show interactive explanations with a one-file offline component library and embedded Pele Mermaid renderer. |
 | `premortem` | Verify new failure scenarios before shipping, with detection, recovery, and a ship/hold decision. |
-| `r-teach` | Teach through a visual overview, behavior questions, evidence-backed feedback, and an optional re-test. |
+| `r-teach` | Teach through a visual overview in chat, rounds of about five questions with answers behind **Show answer** buttons, self-marked results, and a typed check. |
 | `r-plan` | Keep researched scope, acceptance criteria, implementation units, progress, and verification in one `PLAN.md`. |
 | `restate` | Check the intended task with `--restate` before doing work. |
 | `adhd` | Rewrite an answer with `/adhd`, or append summaries when standing instructions enable them. |
@@ -116,8 +122,11 @@ CLI JSON configuration, calendar behavior, and incomplete-operation recovery.
 | `thread-routing` | Handle child/sibling relationships, execution settings, and notification modes. |
 | `completion-focus` | Return focus to the captured origin for `--notify`. |
 | `sync-harness` | Manually generalize personal harness improvements with install checks and resumable review checkpoints. |
-| `weekly-goals-brief` | Assess configured goals from scoped evidence and save explicit user updates. |
+| `weekly-goals-brief` | On request, assess goals per owning PM from scoped evidence, or make an explicit goal change. |
+| `decisions` | Record, read and answer decisions and product reviews that wait on the user, with briefs and mocks. |
+| `chief-of-staff` | Run a tree of threads: a Chief of Staff over PMs, and PMs over Coder and Analyst workers. Covers hiring, briefs, passing work down, reading reports, and what blocks the user. BB plugin only; not in the skills-only export. |
 | `side-chats` | Use the panel for context-preserving questions and selected-answer handoffs. |
+| `spoiler` | Hide an answer behind a **Show answer** button and collect "Got it" / "Missed" marks. BB plugin only; not in the skills-only export. |
 
 The full plugin also ships the retained commit, review, verification, shipping,
 implementation-research, Mermaid, memory, and oneshot skills. `r-plan` replaces
@@ -181,13 +190,17 @@ for draft handling, agent access, and verification limits.
 
 ### Side chats panel
 
-Open **Side chats** in a thread's panel and choose **+ New chat**. It opens an
-**Unsent question** draft; nothing is created until you send it. Each chat inherits
+Open **Side chats** in a thread's panel and choose **+** (New chat) on the
+**Side chats** heading. It opens an **Unsent question** draft; nothing is created
+until you send it. Unsent drafts survive a reload of the same window. Each chat inherits
 the source conversation and keeps its first local user question as its list label.
 Rows show BB's working spinner or unread dot, and **More actions** opens BB's native
 thread actions for that chat. Reopen a question to continue it;
 use **Send to main thread** on an assistant answer to queue only that answer back.
-Archive with **×** and use **Undo** within ten seconds.
+Archive with **×** and use **Undo** within ten seconds. The caret on the heading
+closes the list only: the open chat or draft stays and takes the freed space, and
+the choice applies to every thread. The heading shows how many chats there are
+once the whole list is loaded.
 
 Native BB chat owns drafts and execution controls. Failed refreshes keep the open
 chat and previous rows. New chats are lifecycle-owned by their source, so source
@@ -208,10 +221,73 @@ reading. Messages from automations and other agent threads are left out. Type to
 filter, then press **Enter** to scroll the transcript to that message.
 
 Rebind or disable the shortcut in BB's keyboard settings. On Linux desktops where
-Ctrl+Shift+U starts Unicode input, choose another binding there. Jumping relies on BB's
-`#msg=<seq>` thread route and its `data-timeline-row-id` transcript rows. Neither is
-a public plugin API yet, so a BB update can break the jump while the list keeps
-working. Both are isolated in `plugin/message-navigator/transcript-dom.ts`.
+Ctrl+Shift+U starts Unicode input, choose another binding there.
+
+To open it with Cmd+T instead, first free Cmd+T from BB's default "new side-panel tab"
+command. While another command holds a key, BB leaves the plugin's binding unset.
+
+```sh
+bb settings keyboard set panel.newTab disabled --platform mac
+bb settings keyboard set plugin:agent-harness/message-navigator mod+t --platform mac
+```
+
+Jumping relies on BB's `#msg=<seq>` thread route and its `data-timeline-row-id`
+transcript rows. Neither is a public plugin API yet, so a BB update can break the
+jump while the list keeps working. Both are isolated in
+`plugin/message-navigator/transcript-dom.ts`.
+
+### Thread search
+
+Press **Cmd+Shift+K** (macOS) / **Ctrl+Shift+K** (Windows/Linux) anywhere in BB, or run
+**Search Threads…** from the command palette. Before you type, the dialog lists the
+threads you last sent a message to, newest message first, then threads you never
+messaged. "You sent" uses the message navigator's rule: messages from automations and
+other agent threads do not count. Type to search thread titles, first prompts, and side
+chat questions from the last 30 days; **Include archived** adds archived threads.
+
+Results are ranked locally with BM25 (a standard word-relevance score that favors rare
+words and short titles) plus a fuzzy layer, so a typo (`redirct`) or a half-typed word
+(`depl`) still matches. A title whose role prefix is "Chief of Staff:", "PM:",
+"PM Lead:", "Coder:" or "Analyst:" shows a role icon. **↑↓** select, **Enter** opens,
+**Cmd+Enter** or Cmd-click opens in a split. A side chat opens in its parent's **Side
+chats** tab; Cmd+Enter opens the side chat itself. Agents can run the same search with
+`bb agent-harness search <words>`.
+
+An optional rerank asks a local [Ollama](https://ollama.com) model to reorder the top
+10 results. It is off by default. Turn it on in **Settings → Agent Harness**, where you
+can also set the Ollama base URL (default `http://localhost:11434`) and model (default
+`d3:4b`; it must support Ollama's `/v1/systemone` decision endpoint). When Ollama does
+not answer within 3 seconds, the results keep their BM25 order and the status line says
+why.
+
+The two dialog shortcuts do not overlap: Cmd+Shift+U is the message navigator inside one
+thread, Cmd+Shift+K searches every thread. Rebind either in BB's keyboard settings.
+
+### Spoiler blocks
+
+An agent can write a `spoiler` fenced block in a reply. BB then shows a **Show
+answer** button, and the content appears only when you click it, with no second
+turn. A closed block puts none of its text on the page. The content can hold
+Markdown, code, and an `explain-inline` page from the thread's storage. When the
+message ends with a `::spoiler-marks{round="N"}` line, each opened answer gets
+**Got it** and **Missed** buttons, and one **Send** posts all marks as a single
+reply, once. `r-teach` uses this for its question rounds.
+
+Agents run `bb agent-harness spoiler check` first: it exits 0 only while the
+plugin is running, and says whether pages and marks work. Without the plugin, BB
+shows a spoiler block as an ordinary code block with the answer in view, so the
+`spoiler` skill ships only with the plugin. The renderer uses BB's experimental
+code-fence slot, which a BB update can change.
+
+### Child thread context
+
+A thread that has a parent, and is not a side chat, gets one extra instruction
+block that names its parent and up to two threads above it by title, and says how
+to read a bare first message in the parent's area. Threads started from **New
+Child Thread…** receive only the words you typed, so this tells them whose area the
+request belongs to. Side chats get nothing, because they already hold the source's
+conversation. This block is on even when the standing preferences setting is off,
+because it states facts about the thread rather than preferences.
 
 ## Optional skills-only import
 
@@ -346,8 +422,13 @@ open the generated HTML in a modern browser supporting `DecompressionStream`.
 Other harnesses can use their own local artifact viewer. The skill reports
 render errors rather than silently substituting another Mermaid renderer.
 
-`r-teach` uses these components for its overview and answer reveals. It keeps
-questions in chat, verifies answer keys against the source, and shows the
+Each Mermaid diagram has a **Get PNG** button. The render recipe runs a fit check
+and exits with code 4, still writing the page, when a code line or a left-to-right
+flowchart is too wide for the chat column; the page also reports its own fit in
+`<html data-fit>`.
+
+`r-teach` uses these components for its overview and, through spoiler blocks,
+for answers. It keeps questions in chat, verifies answer keys against the source, and shows the
 deciding code after missed answers. Scheduling a re-test is opt-in. Neither
 skill publishes pages or changes live schedules by default. `premortem` can
-review local branches or use the repository's available GitHub/GitLab integration.
+review local branches or use the repository's code-hosting tools (for example `gh`).

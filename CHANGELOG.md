@@ -3,6 +3,116 @@
 User-visible changes and upgrade notes for tagged releases. Commits on `main`
 can include unreleased work; pushing a commit does not automatically make a release.
 
+## [Unreleased]
+
+## [0.5.0](https://github.com/Overload119/agent-harness/releases/tag/v0.5.0) — 2026-12-19
+
+### Added
+
+- `chief-of-staff` skill: how a `Chief of Staff:` thread runs PM threads and their
+  Coder and Analyst workers. It covers the title and notification conventions,
+  BB's four-level thread depth limit, hiring a PM or a worker with ready prompt
+  templates, passing work down, reading reports, what blocks the user, and taking
+  over the role without losing the tree.
+- Goals page in BB's navigation rail. Each goal has a stable ID (`g1`, `g2`, …)
+  and an owner: a thread titled `PM: …` or `PM Lead: …`, or Unowned. Each owner's
+  list has its own revision; the owning PM writes a status (`on-track`, `at-risk`,
+  `done`) and a note. New `bb agent-harness goals get|set|assign|status` and the
+  `goals-changed` realtime event. Threads in a PM's family get its goals in their
+  instructions. New `--goal` request suffix records a request as a goal.
+- Decisions tab: decisions and product reviews that wait on the user, recorded
+  with `bb agent-harness decisions add|list|show|decide|withdraw|brief|mock|review|goal|link`.
+  Cards carry briefs with explain-inline pages, mock tabs, earlier answers, a goal
+  pill and a side chat; open items sort blocking, main goal, lower goal, no goal,
+  then oldest. Decision IDs in chat open their card; Cmd+Enter sends; drafts are
+  kept per item; items archive with their asking thread. Product reviews need a
+  link, where it lives, numbered steps, what changed/why/what is asked, and a
+  screenshot or recording as proof; answers are **Looks good** and **Needs
+  changes**, and **Dismiss** has an Undo. New `decisions` skill. A setting turns
+  the tab and the chat links off.
+- Hierarchy view in the Decisions tab: who reports to whom with direct, total and
+  working counts, and a graph of the last 7 days of messages between You, threads
+  and scripts. Side chats shows the child threads of the current thread.
+- Thread search: press Cmd+Shift+K (Ctrl+Shift+K on Windows/Linux), or run
+  **Search Threads…**, to find a thread by words from its title, first prompt, or a
+  side chat question, in the last 30 days (archived threads on request). Ranking
+  runs locally: BM25 with a fuzzy layer for typos and half-typed words. Before you
+  type, the dialog lists the threads you last messaged. A side chat result opens in
+  its parent's Side chats tab. Agents can use `bb agent-harness search`, `search
+  status` and `search reindex`.
+- Optional rerank of the top 10 search results by a local Ollama model, off by
+  default. Settings: on/off, Ollama base URL (`http://localhost:11434`), and model
+  (`d3:4b`). When Ollama does not answer within 3 seconds, the BM25 order stays and
+  the dialog says why.
+- Spoiler blocks: a `spoiler` fenced block in an assistant message shows as a
+  **Show answer** button, and its content enters the page only after the click.
+  It can hold Markdown, code, and an `explain-inline` page from the thread's
+  storage (up to 1,000,000 bytes). A `::spoiler-marks{round="N"}` line adds **Got
+  it** / **Missed** under each opened answer and one **Send** that posts all marks
+  as a single reply, once. New plugin-only `spoiler` skill and
+  `bb agent-harness spoiler check [<pages...>] [--thread <id>]`.
+- Child thread context: a thread with a parent (not a side chat) gets
+  instructions naming its parent and up to two more ancestors by title, and how to
+  read a bare first message in the parent's area. It stays on when the standing
+  preferences setting is off.
+- Side chats can be opened on one chat from another view through the
+  `agent-harness:open-side-chat` window event.
+- `newQuestion` accepts an optional `firstMessage`, which starts the fork's first
+  turn.
+- `explain-inline`: a **Get PNG** button on Mermaid diagrams, a fit check in the
+  render recipe (exit code 4, page still written) and a fit report in each page,
+  plus guidance on fitting figures to the chat column.
+
+### Changed
+
+- Goals setup is now **Brief sources** (BB projects, a code host, Slack, guidance),
+  set with `bb agent-harness setup --sources`. The code host is GitHub or GitLab;
+  a GitLab source saved by 0.4 carries over as a GitLab code host. The `weekly-goals-brief` skill runs
+  only on request and writes one section per owning PM, then Unowned.
+- `restate` records its closing question with `bb agent-harness decisions add`.
+- The **Side chats** heading has a caret that closes only the list; the open chat
+  or draft keeps the space. The choice applies to every thread. The heading shows
+  the number of chats once all are loaded, and the number of unsent drafts. **New
+  chat** is now a **+** button on the heading.
+- Side chat drafts are read and written through storage helpers that never throw,
+  so a full or disabled browser storage no longer breaks the panel.
+- `r-teach` keeps the overview in chat and asks rounds of about five questions,
+  each answer in a spoiler block, reads the user's marks, and ends with a typed
+  check of held-out questions. Without the plugin it falls back to typed rounds.
+- `premortem` covers code that moves to a new app or service; `be-ambitious`
+  researches first and asks in numbered rounds with a recommended answer;
+  `r-plan` and `premortem` size work in lines changed and merge/pull requests, not
+  durations; `restate` can record its closing question as a decision item where
+  the harness offers one.
+- The plugin now registers `bb.agents.configure` and selects all of its skills by
+  name from the generated `src/plugin/skills.ts`.
+
+### Removed
+
+- Weeks, the dedicated Goals thread, the timezone, scheduled briefs and the Goals
+  automation; the per-thread Goals tab; the old `goals set` flags; the
+  `cron-parser` dependency.
+
+### Upgrade
+
+- Saved week-based goal text moves once into Unowned goals (IDs `g1`, …), and the
+  old evidence sources become Brief sources. The old "Agent Harness goals"
+  automation is paused once, after `bb automation show` confirms it is the
+  harness's own (its 0.4 name or prompt). It is never deleted; delete it in BB's
+  Automations when you no longer need it. If it cannot be read or paused, or it
+  does not look like the harness's own, it is left unchanged and the plugin log
+  says why. The pause is tried once.
+- Decisions, pages and proof are new storage (KV `decision:` keys and SQLite
+  tables). While the Decisions tab is on, the message flow job reads message events every 5 minutes into KV
+  `message-flow:state` and `message-flow:snapshot`; scripts whose messages start
+  with an `ALL_CAPS:` or `[tag]` marker show as scripts.
+- No new BB minimum: still BB >=0.49 and Plugin SDK >=0.6.132. Spoiler blocks
+  use BB's experimental code-fence renderer, which a BB update can change.
+- Run `bb plugin update agent-harness`. Settings and storage are unchanged; marks
+  that were sent are stored under new `spoiler-reply:` keys.
+- If the separate Spoiler plugin is installed, disable it: two plugins that claim
+  the `spoiler` language make BB fall back to its plain code block.
+
 ## [0.4.0](https://github.com/Overload119/agent-harness/releases/tag/v0.4.0) — 2026-11-29
 
 ### Added

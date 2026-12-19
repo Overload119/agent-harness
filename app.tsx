@@ -1,14 +1,24 @@
 import { definePluginApp, useSettings, experimental_THREAD_ACTION_GROUPS } from "@get-bb/plugin-sdk/app";
-import { QuestionsPanel } from "./plugin/questions-view";
+import { QuestionsPanel, SideChatOpener, SideChatRequests } from "./plugin/questions-view";
+import { SIDE_CHATS_TAB } from "./plugin/side-chat-focus";
+import { Spoiler } from "./plugin/spoiler/spoiler-view";
+import { SpoilerMarks } from "./plugin/spoiler/marks-view";
 import "./plugin/app.css";
+import "./plugin/hierarchy/hierarchy.css";
 import { SetupSection, SetupInteraction } from "./plugin/goals/setup-view";
-import { GoalsPanel, useGoalsVisible } from "./plugin/goals/goals-view";
+import { GoalsPage } from "./plugin/goals/goals-view";
 import "./plugin/goals/styles.css";
+import { DecisionsPanel, DecisionsTabOpener } from "./plugin/decisions/decisions-view";
+import { DECISIONS_TAB } from "./plugin/decisions/focus";
+import { DecisionLinks } from "./plugin/decisions/links-view";
+import "./plugin/decisions/decisions.css";
 import { requestNewChildThread } from "./plugin/new-child-thread";
 import { NewChildThreadHandler } from "./plugin/new-child-thread-view";
 import "./plugin/new-child-thread.css";
 import { MessageNavigator, requestMessageNavigator } from "./plugin/message-navigator/navigator-view";
 import "./plugin/message-navigator/navigator.css";
+import { requestThreadSearch, ThreadSearchOverlay } from "./plugin/thread-search/search-view";
+import "./plugin/thread-search/search.css";
 
 export default definePluginApp((app) => {
   app.composer.experimental_registerCommand({
@@ -36,15 +46,38 @@ export default definePluginApp((app) => {
     run: ({ threadId, projectId }) => { if (threadId) requestMessageNavigator({ threadId, projectId }); },
   });
   app.slots.experimental_appOverlay({ id: "message-navigator", component: MessageNavigator });
+  app.commands.register({
+    id: "thread-search", title: "Search Threads…",
+    // Cmd+Shift+K ("find"); the message navigator above is Cmd+Shift+U. Both can be rebound in BB settings.
+    defaultShortcut: { key: "k", mod: true, shift: true },
+    run: () => { requestThreadSearch(); },
+  });
+  app.slots.experimental_appOverlay({ id: "thread-search", component: ThreadSearchOverlay });
   app.slots.experimental_tab({
-    context: { kind: "thread" }, availability: "fixed", id: "questions",
-    title: "Side chats", icon: "SideChat", component: QuestionsPanel, layout: "flush",
+    ...SIDE_CHATS_TAB, title: "Side chats", icon: "SideChat", component: QuestionsPanel, layout: "flush",
     useVisible: () => useSettings().values?.sideChats !== false,
   });
-  app.slots.settingsSection({ id: "setup", title: "Setup", component: () => <SetupSection /> });
-  app.slots.pendingInteraction({ id: "setup", component: SetupInteraction });
-  app.slots.experimental_tab({ context: { kind: "thread" }, availability: "fixed", id: "goals",
-    title: "Goals", icon: "Target", layout: "flush", component: GoalsPanel,
-    useVisible: ({ threadId }) => useGoalsVisible(threadId),
+  // Another view can ask for one side chat: the overlay takes the request, and the opener in that thread's composer
+  // opens the Side chats tab on it.
+  app.slots.experimental_appOverlay({ id: "side-chat-requests", component: SideChatRequests });
+  app.composer.customize({
+    id: "side-chat-opener", scopes: ["thread"],
+    banners: [{ id: "side-chat-opener", chrome: "bare", component: SideChatOpener }],
   });
+  // Decisions and product reviews that wait on the user, in a fixed tab on every thread. A sidebar or chat link can
+  // ask for the tab on another thread; the bare composer banner on that thread opens it.
+  const useDecisionsVisible = () => useSettings().values?.decisions !== false;
+  app.slots.experimental_tab({ ...DECISIONS_TAB, title: "Decisions", icon: "CircleQuestion", tooltip: "Decisions that wait on you",
+    component: DecisionsPanel, layout: "flush", useVisible: useDecisionsVisible });
+  app.composer.customize({ id: "decisions-tab-opener", scopes: ["thread"], banners: [{ id: "opener", chrome: "bare", component: DecisionsTabOpener }] });
+  // Decision IDs written in chat become links to that decision.
+  app.slots.experimental_appOverlay({ id: "decision-links", component: () => useDecisionsVisible() ? <DecisionLinks /> : null });
+  // A ```spoiler fenced block in an assistant message shows as a "Show answer" button.
+  app.slots.experimental_codeFenceRenderer({ id: "spoiler", languages: ["spoiler"], component: Spoiler });
+  // `::spoiler-marks{round="2"}` at the end of a message: "Got it" and "Missed" under each opened answer, and one Send.
+  app.slots.messageDirective({ id: "spoiler-marks", component: SpoilerMarks });
+  app.slots.settingsSection({ id: "setup", title: "Brief sources", component: () => <SetupSection /> });
+  app.slots.pendingInteraction({ id: "setup", component: SetupInteraction });
+  // Goals and their owners, in BB's navigation rail. Nothing reads goals on a schedule.
+  app.slots.navPanel({ id: "goals", title: "Goals", icon: "Target", path: "goals", component: GoalsPage });
 });

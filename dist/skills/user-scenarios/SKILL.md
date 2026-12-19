@@ -1,6 +1,6 @@
 ---
 name: user-scenarios
-description: Explain software behavior through concise, evidence-backed user or operator scenarios. Use when asked how to reproduce an issue, what actions cause it, whether a failure can happen in normal use, how likely a reported or proposed failure is, or for concrete examples or reference scenarios that explain a pull request or merge request or proposed change. Also use for an explicit user-scenarios request. Do not trigger for fictional scenarios, generic user personas, or conceptual explanations without a reproduction or practical-risk question.
+description: Explain software behavior through concise, evidence-backed user or operator scenarios. Use when asked how to reproduce an issue, what actions cause it, whether a failure can happen in normal use, how likely a reported or proposed failure is, or for concrete examples or reference scenarios that explain a pull request or pull request or proposed change. Also use for an explicit user-scenarios request. Do not trigger for fictional scenarios, generic user personas, or conceptual explanations without a reproduction or practical-risk question.
 ---
 
 # User scenarios
@@ -59,7 +59,7 @@ scenario possible. Research enough to be concrete; keep the answer short.
 
 ## Compare changes in context
 
-When a pull request, merge request, branch, fix, or proposed change is the
+When a pull request, branch, fix, or proposed change is the
 subject, interpret a request for an example or reference scenario in that context. Prefer a before/after
 flow so the reader can see what the change means for the person using the system.
 

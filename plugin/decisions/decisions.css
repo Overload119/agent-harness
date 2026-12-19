@@ -1,0 +1,209 @@
+/* Decisions tab (plugin/decisions/): decision cards, product reviews, briefs, mocks, proof, and decision IDs in chat. */
+@keyframes decision-waiting-pulse { 50% { opacity: 0.2; } }
+/* Decisions tab: one card per open decision, answered in place. */
+.decisions-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--foreground); font-size: 13px; }
+.decisions-scroll { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 4px 12px 16px; }
+.decisions-panel button { font: inherit; color: inherit; cursor: pointer; }
+.decisions-panel button:disabled { cursor: default; opacity: .5; }
+.decisions-panel button:focus-visible, .decisions-panel textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.decisions-toolbar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; }
+.decisions-heading { font-weight: 600; }
+.decisions-scope { display: inline-flex; min-width: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.decisions-scope button { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 220px; padding: 4px 8px; border: 0; background: transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.decisions-scope button + button { border-left: 1px solid var(--border); }
+.decisions-scope button[aria-selected=true] { background: var(--secondary); font-weight: 600; }
+.decisions-scope button > span, .decisions-decided-toggle > span { color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 400; }
+.decisions-empty, .decisions-error { margin: 0; color: var(--muted-foreground); }
+.decisions-error { color: var(--destructive); }
+.decisions-error button, .decisions-more { padding: 4px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--secondary); }
+.decisions-more { align-self: flex-start; }
+.decisions-panel .decisions-link, .decisions-panel .decision-asker { padding: 0; border: 0; background: none; color: var(--primary); text-align: left; }
+.decisions-link:hover, .decision-asker:hover { text-decoration: underline; }
+.decision-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card, var(--background)); }
+.decision-card[data-focused] { border-color: #f59e0b; box-shadow: 0 0 0 1px #f59e0b; }
+.decision-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--muted-foreground); font-size: 11px; }
+.decision-meta .decision-asker { max-width: 100%; overflow-wrap: anywhere; }
+.decision-blocking { padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, #ef4444 18%, transparent); color: #ef4444; font-weight: 600; }
+.decision-question { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.decision-context, .decision-recommendation, .decision-answer { margin: 0; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.decision-context { color: var(--muted-foreground); }
+.decision-recommendation > strong { margin-right: 4px; color: #16a34a; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.decision-options { display: flex; flex-direction: column; gap: 6px; }
+.decision-options button { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; text-align: left; }
+.decision-options button:hover:not(:disabled) { background: var(--accent); }
+.decision-options button[aria-checked=true] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); box-shadow: inset 3px 0 0 var(--primary); }
+.decision-option-label { font-weight: 600; }
+.decision-option-detail { color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
+.decision-card textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; line-height: 1.4; resize: vertical;
+  /* The box grows with its text (auto-grow.ts) up to this height, then scrolls, so the buttons under it stay on screen. */
+  max-height: min(45vh, 420px); overflow-y: auto; }
+.decision-send-error { margin: 0; color: var(--destructive-text, var(--destructive)); font-size: 12px; overflow-wrap: anywhere; }
+.decision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.decision-actions .decision-send { padding: 6px 12px; border: 0; border-radius: 6px; background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.decision-actions .decision-dismiss { padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted-foreground); }
+.decision-actions .decision-dismiss:first-of-type { margin-left: auto; }
+.decision-dismiss:hover:not(:disabled) { background: var(--secondary); color: var(--foreground); }
+.decisions-decided { border-top: 1px solid var(--border); padding-top: 8px; }
+.decisions-decided-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: none; font-weight: 600; }
+.decisions-decided-toggle::before { content: "▸"; color: var(--muted-foreground); font-size: 10px; }
+.decisions-decided-toggle[aria-expanded=true]::before { content: "▾"; }
+.decisions-decided ul { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 0; padding: 0; list-style: none; }
+.decisions-decided li { display: flex; flex-direction: column; gap: 3px; }
+.decisions-decided .decision-question { font-size: 13px; font-weight: 500; }
+/* An answer has no length limit. A long one scrolls inside its own box, so one entry cannot fill the log; the whole text stays readable. */
+.decisions-decided .decision-answer { max-height: 160px; overflow-y: auto; }
+.decisions-scope button[aria-pressed=true] { background: var(--secondary); font-weight: 600; }
+.decisions-scope button[aria-pressed] > span { color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 400; }
+.decisions-toolbar { flex-wrap: wrap; }
+
+/* Learning more before deciding: the brief, a request for one, and a side chat. */
+.decision-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; }
+.decision-help .decision-more-context { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--secondary); }
+.decision-help .decision-more-context:hover:not(:disabled) { background: var(--accent); }
+.decision-read-brief { font-weight: 600; }
+.decision-waiting { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.decision-waiting::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3b82f6; animation: decision-waiting-pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .decision-waiting::before { animation: none; } }
+/* bb's Markdown widens a table up to the nearest ancestor that clips overflow-x, which is the whole panel unless the brief
+   clips. The offset variable pins the table to the brief's left edge instead of centering it over the padding. */
+.decision-brief { padding: 10px 12px; border-left: 3px solid var(--border); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--secondary) 55%, transparent); line-height: 1.55; overflow-wrap: anywhere; overflow-x: auto; --md-table-start-offset: 0px; }
+.decision-chat { flex: 1; min-height: 0; }
+.decision-chat-lead { padding: 4px 12px 12px; }
+
+/* Pages inside a brief: explain-inline pages and inline-vis blocks, drawn in place without a border. */
+.decision-brief { display: flex; flex-direction: column; gap: 10px; }
+.brief-page-status { margin: 0; color: var(--muted-foreground); font-size: 12px; }
+.brief-page-error { color: var(--destructive); overflow-wrap: anywhere; }
+
+/* Product review: finished work to try. The link is the first thing to act on, so it is the largest target on the card. */
+.decision-card .review-link { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--primary); border-radius: 8px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent); color: inherit; text-decoration: none; }
+.decision-card .review-link:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
+.decision-card .review-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.review-link-label { font-size: 14px; font-weight: 600; }
+.review-link-url { color: var(--muted-foreground); font-family: var(--font-mono, monospace); font-size: 11px; overflow-wrap: anywhere; }
+.review-where { display: flex; gap: 8px; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.review-where > span:first-child { flex: none; color: var(--muted-foreground); }
+.review-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.5; overflow-wrap: anywhere; }
+.review-steps > li { display: flex; gap: 8px; }
+.review-step-number { flex: none; min-width: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; text-align: right; }
+.review-proof { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--muted-foreground); font-size: 11px; }
+.review-proof[data-checked=true] > span:first-child::before { content: "✓ "; color: #16a34a; }
+.review-proof[data-checked=false] { color: #d97706; font-weight: 600; }
+.review-reason { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.review-reason-rows { display: flex; flex-direction: column; gap: 4px; width: 100%; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.review-reason-rows > div { display: grid; grid-template-columns: 108px minmax(0, 1fr); column-gap: 8px; }
+.review-reason-rows dt { color: var(--muted-foreground); }
+.review-reason-rows dd { margin: 0; }
+.review-no-reason { margin: 0; color: #d97706; font-size: 11px; font-weight: 600; }
+.review-steps-fold > summary { color: var(--muted-foreground); cursor: pointer; }
+.review-steps-fold > summary:hover { color: var(--foreground); }
+.review-steps-fold[open] > summary { margin-bottom: 6px; }
+.review-proof-block { display: flex; flex-direction: column; gap: 6px; }
+.review-clips { display: flex; gap: 8px; }
+.decision-card .review-clip { display: flex; flex-direction: column; flex: 1; min-width: 0; max-width: 260px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; overflow: hidden; text-align: left; }
+.decision-card .review-clip:hover { border-color: var(--primary); }
+.review-clip-still { position: relative; display: block; aspect-ratio: 16 / 10; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.review-clip-still video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
+.review-clip-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; text-shadow: 0 0 6px #000; }
+.review-clip-caption { display: flex; justify-content: space-between; gap: 6px; padding: 3px 6px; font-size: 11px; }
+.review-clip-caption > span { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.proof-dialog { position: fixed; z-index: 41; top: 50%; left: 16px; right: 16px; transform: translateY(-50%); max-height: calc(100dvh - 32px); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card, var(--background));
+  color: var(--foreground); font-size: 13px; box-shadow: 0 12px 40px #0004; overflow: auto; }
+.proof-dialog button { font: inherit; color: inherit; cursor: pointer; }
+.proof-dialog button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.proof-dialog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.proof-dialog-title { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.proof-dialog-close { flex: none; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--secondary); }
+.proof-clips { display: grid; grid-template-columns: repeat(var(--proof-columns, 1), minmax(0, 1fr)); gap: 12px; align-items: start; --proof-clip-height: calc(100dvh - 250px); }
+.proof-clips[data-count="2"] { --proof-columns: 2; }
+.proof-clip { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
+.proof-clip video { width: 100%; max-height: var(--proof-clip-height); box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--foreground) 6%, transparent); object-fit: contain; }
+.proof-clip figcaption { display: flex; justify-content: space-between; gap: 8px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.proof-clip figcaption b { color: var(--foreground); }
+.proof-clip-waiting { color: #d97706; }
+.proof-controls { display: flex; align-items: center; gap: 10px; }
+.proof-play { flex: none; min-width: 72px; padding: 6px 14px; border: 1px solid var(--primary); border-radius: 6px; background: var(--primary); color: var(--primary-foreground) !important; font-weight: 600; }
+.proof-hint { color: var(--muted-foreground); font-size: 12px; }
+.proof-track { display: block; flex: 1; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.proof-track > b { display: block; height: 100%; background: var(--primary); }
+.proof-steps .proof-track { flex: none; }
+.proof-steps { display: flex; gap: 6px; }
+.proof-steps > button { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--muted-foreground); font-size: 12px; text-align: left; }
+.proof-steps > button:hover { background: var(--accent); }
+.proof-steps > button[aria-current] { border-color: var(--primary); color: var(--foreground); font-weight: 600; }
+.proof-step-text { display: flex; gap: 8px; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.proof-step-text > span:first-child { flex: none; color: var(--muted-foreground); }
+@media (max-width: 900px) {
+  .proof-clips[data-count="2"] { --proof-columns: 1; --proof-clip-height: calc((100dvh - 280px) / 2); }
+  .proof-dialog { left: 8px; right: 8px; max-height: calc(100dvh - 16px); padding: 12px; }
+}
+.review-feedback { display: flex; flex-direction: column; gap: 6px; border-radius: 6px; }
+.review-feedback[data-dragging] { outline: 2px dashed var(--primary); outline-offset: 3px; }
+.review-images { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.review-images > li { position: relative; width: 64px; height: 64px; }
+.review-images img { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 6px; object-fit: cover; }
+.decision-card .review-images button { position: absolute; top: -6px; right: -6px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0;
+  border: 1px solid var(--border); border-radius: 50%; background: var(--background); color: var(--foreground); font-size: 12px; line-height: 1; }
+.decision-card .review-images button:hover:not(:disabled) { background: var(--destructive); color: var(--destructive-foreground, #fff); }
+.review-add-image { align-self: flex-start; font-size: 12px; }
+.decision-actions .review-changes { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--secondary); font-weight: 600; }
+.decision-actions .review-changes:hover:not(:disabled) { background: var(--accent); }
+.decision-mocks { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border: 1px dashed var(--border); border-radius: 8px; }
+.decision-mock-head { display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--border); }
+.decision-mock-tabs { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; }
+.decision-mock-kind { flex: none; color: var(--muted-foreground); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.decision-mock-tabs button { margin-bottom: -1px; padding: 4px 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted-foreground); font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+.decision-mock-tabs button:hover { color: var(--foreground); }
+.decision-mock-tabs button[aria-selected=true] { border-bottom-color: var(--primary); color: var(--foreground); font-weight: 600; }
+.decision-mock-tabs button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* A tab that mocks an answer carries the answer's mark: a ring, filled once that answer is picked. */
+.decision-mock-tabs button[data-answer]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border: 1.5px solid currentColor; border-radius: 50%; vertical-align: 1px; }
+.decision-mock-tabs button[data-answer=picked]::before { border-color: var(--primary); background: var(--primary); }
+
+/* The goal a decision serves. A main goal is a solid pill; a lower-priority goal is an outline, so it reads as quieter. */
+.decision-goal { flex: none; max-width: 280px; padding: 1px 7px; border: 1px solid transparent; border-radius: 9px; background: color-mix(in srgb, #8b5cf6 24%, transparent);
+  color: var(--foreground); font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.decision-goal[data-lower] { border-color: color-mix(in srgb, #8b5cf6 45%, transparent); background: none; color: var(--muted-foreground); font-weight: 400; }
+
+/* Copy the decision ID. The button sits in the card's top right corner, out of the layout, so the card keeps its height. */
+.decision-card { position: relative; }
+.decision-card > .decision-copy + * { padding-right: 28px; }
+.decision-card .decision-copy { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 5px; background: none; color: var(--muted-foreground); }
+.decisions-panel .decision-copy:hover { background: var(--secondary); color: var(--foreground); }
+.decision-copy[data-copied] { color: #16a34a; }
+.decision-copy-state { position: absolute; top: 50%; right: calc(100% + 4px); transform: translateY(-50%); padding: 1px 6px; border-radius: 4px; background: var(--secondary);
+  color: var(--foreground); font-size: 11px; white-space: nowrap; pointer-events: none; }
+.decisions-panel .decision-copy[data-inline] { position: relative; top: auto; right: auto; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0;
+  border: 0; border-radius: 4px; background: none; color: var(--muted-foreground); vertical-align: middle; }
+.decision-copy[data-inline] .decision-copy-state { right: auto; left: calc(100% + 4px); }
+
+/* The send button names its shortcut. It stays on one line at any panel width. */
+.decision-actions .decision-send { white-space: nowrap; }
+.decision-send-shortcut { font-weight: 400; opacity: .8; }
+
+/* A decision ID in chat reads as a link. The text itself is not changed; the highlight is drawn over it. */
+::highlight(bb-decision-id) { color: var(--primary); text-decoration: underline; text-decoration-style: dotted; }
+:root[data-decision-link-hover], :root[data-decision-link-hover] * { cursor: pointer !important; }
+.decisions-decided li[data-focused] { margin: -6px; padding: 6px; border-radius: 6px; box-shadow: 0 0 0 1px #f59e0b; }
+
+/* Items archived with their thread: a quiet, read-only list at the bottom of "All". */
+.decisions-archived .decision-question { color: var(--muted-foreground); }
+.decision-archived-mark { padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; font-weight: 600; }
+
+/* Chips above the question (signals.tsx): an earlier answer to a related decision. */
+.decision-signals { display: flex; flex-direction: column; gap: 6px; }
+.decision-signal-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.decisions-panel .decision-signal { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border: 1px solid transparent; border-radius: 10px; font-size: 11px; font-weight: 600; line-height: 1.5; }
+.decision-signal > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.decision-signal > svg { flex: none; }
+.decision-signal[data-kind=earlier] { background: color-mix(in srgb, #f59e0b 22%, transparent); border-color: color-mix(in srgb, #f59e0b 55%, transparent); }
+.decision-signal[data-kind=earlier] > svg:first-child { color: #d97706; }
+.decision-signal:hover { border-color: var(--foreground); }
+.decision-signal-detail { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 3px solid var(--border); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--foreground) 5%, transparent); }
+.decision-signal-detail[data-kind=earlier] { border-left-color: #d97706; }
+.decision-signal-question { margin: 0; color: var(--muted-foreground); line-height: 1.45; overflow-wrap: anywhere; }
+.decision-signal-answer { display: flex; gap: 6px; margin: 0; max-height: 160px; overflow-y: auto; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.decision-signal-answer > svg { flex: none; margin-top: 2px; color: #16a34a; }
+

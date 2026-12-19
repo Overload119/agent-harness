@@ -57,9 +57,18 @@
 
 ## Goals workflow
 
-- `plugin/goals/` owns setup, calendar/goal state, and the public automation CLI adapter.
-- Keep setup inert until explicit apply. Never import the separate personal Goals database.
-- Preserve revision checks, exact text, saved confirmations, schedule ownership, and
-  recovery after uncertain creation. Test with fake services, not live schedules.
+- `plugin/goals/` owns goals and their owners (plugin SQLite tables `goal_lists`,
+  `goal_items`, `goal_meta`), the Goals navigation page, the brief sources setup,
+  and the `bb agent-harness` CLI adapter (`goals get|set|assign|status`, `setup`,
+  `status`). Other features add subcommands through `registerHarnessCli`'s `extra`.
+- Title convention: a thread titled `PM: …` or `PM Lead: …` owns goals; a
+  `Chief of Staff: …` thread owns none but leads the PMs below it. What no PM
+  owns is Unowned. `plugin/threads-model.ts` holds both title tests.
+- No built-in automation reads goals; briefs run only on request. Do not add a
+  schedule. Keep brief sources inert until explicit apply. Never import the
+  separate personal Goals database; the only migration is from this plugin's own
+  week-based KV storage (`goals-setup`, `goals:<thread>`).
+- Preserve per-owner revision checks, stable goal IDs (never reused), exact
+  details text, and PM-written status. Test with fake services.
 - Maintain the generalized briefing skill in `skills/ah-weekly-goals-brief/`.
   No organization-specific commands, source identifiers or personal paths belong there.
