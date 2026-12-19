@@ -12,12 +12,15 @@ import { createReplyHandlers, spoilerMethods } from "./plugin/spoiler/reply";
 import { spoilerCheckCommand } from "./plugin/spoiler/check";
 import { readStoragePage } from "./plugin/pages/storage";
 import { messageFlowContract, messageFlowHandlers } from "./plugin/hierarchy/message-flow";
+import { decisionsContract } from "./plugin/decisions/contract";
+import { decisionHandlers } from "./plugin/decisions/decisions";
 
-export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...messageFlowContract });
+export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...messageFlowContract, ...decisionsContract });
 
 export async function registerAgentHarness(bb: BbPluginApi) {
   const settings = bb.settings.define({
     sideChats: { type: "boolean", label: "Show Side chats", default: true },
+    decisions: { type: "boolean", label: "Show the Decisions tab and link decision IDs in chat", default: true },
     standingInstructions: {
       type: "boolean",
       label: "Use communication, request-modifier, and artifact preferences",
@@ -31,7 +34,9 @@ export async function registerAgentHarness(bb: BbPluginApi) {
   // A failed migration keeps the old data, so the next start tries again; it does not stop the plugin.
   await goals.migrate().catch(cause => bb.log.warn(`Could not move the week-based goals into Unowned: ${cause instanceof Error ? cause.message : String(cause)}`));
   const replies = createReplyHandlers(bb);
-  registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies) });
+  // Decisions read goals in-process for their priority; a decision takes the open goals of its nearest PM.
+  const decisions = decisionHandlers(bb, () => goals.goals());
+  registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies), ...decisions.commands });
   // Parent context names a thread's place in the tree. It is a fact about the thread, not a preference, so the
   // standingInstructions setting does not turn it off. It uses configure because only that context has the fork origin.
   registerParentContext(bb, PLUGIN_SKILLS, goals.goals);
@@ -60,7 +65,8 @@ export async function registerAgentHarness(bb: BbPluginApi) {
     threadStoragePage: ({ threadId, file }) => readStoragePage(bb.sdk, threadId, file),
     ...replies,
     ...messageFlowHandlers(bb),
-  });
+    ...decisions.handlers,
+  }, { experimental_discoverable: true, experimental_description: "Agent Harness side chats, goals, and the decisions and product reviews that wait on the user (decisions, addDecision, setDecisionBrief, decideDecision, withdrawDecision)." });
 }
 
 export default async function agentHarness(bb: BbPluginApi) { await registerAgentHarness(bb); }

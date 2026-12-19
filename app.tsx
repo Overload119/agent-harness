@@ -8,6 +8,10 @@ import "./plugin/hierarchy/hierarchy.css";
 import { SetupSection, SetupInteraction } from "./plugin/goals/setup-view";
 import { GoalsPage } from "./plugin/goals/goals-view";
 import "./plugin/goals/styles.css";
+import { DecisionsPanel, DecisionsTabOpener } from "./plugin/decisions/decisions-view";
+import { DECISIONS_TAB } from "./plugin/decisions/focus";
+import { DecisionLinks } from "./plugin/decisions/links-view";
+import "./plugin/decisions/decisions.css";
 import { requestNewChildThread } from "./plugin/new-child-thread";
 import { NewChildThreadHandler } from "./plugin/new-child-thread-view";
 import "./plugin/new-child-thread.css";
@@ -51,6 +55,14 @@ export default definePluginApp((app) => {
     id: "side-chat-opener", scopes: ["thread"],
     banners: [{ id: "side-chat-opener", chrome: "bare", component: SideChatOpener }],
   });
+  // Decisions and product reviews that wait on the user, in a fixed tab on every thread. A sidebar or chat link can
+  // ask for the tab on another thread; the bare composer banner on that thread opens it.
+  const useDecisionsVisible = () => useSettings().values?.decisions !== false;
+  app.slots.experimental_tab({ ...DECISIONS_TAB, title: "Decisions", icon: "CircleQuestion", tooltip: "Decisions that wait on you",
+    component: DecisionsPanel, layout: "flush", useVisible: useDecisionsVisible });
+  app.composer.customize({ id: "decisions-tab-opener", scopes: ["thread"], banners: [{ id: "opener", chrome: "bare", component: DecisionsTabOpener }] });
+  // Decision IDs written in chat become links to that decision.
+  app.slots.experimental_appOverlay({ id: "decision-links", component: () => useDecisionsVisible() ? <DecisionLinks /> : null });
   // A ```spoiler fenced block in an assistant message shows as a "Show answer" button.
   app.slots.experimental_codeFenceRenderer({ id: "spoiler", languages: ["spoiler"], component: Spoiler });
   // `::spoiler-marks{round="2"}` at the end of a message: "Got it" and "Missed" under each opened answer, and one Send.

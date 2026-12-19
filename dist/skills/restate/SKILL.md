@@ -48,19 +48,19 @@ it is answered.
 Record an item only when both of these hold:
 
 - The reply ends with a question, and its answer changes the task.
-- The agent runs in a BB thread (`BB_THREAD_ID` is set) and the `bb decisions`
-  command is available (`bb decisions --help` succeeds). Otherwise skip this
+- The agent runs in a BB thread (`BB_THREAD_ID` is set) and the `bb agent-harness decisions`
+  command is available (`bb agent-harness decisions --help` succeeds). Otherwise skip this
   whole section. The chat reply is then the complete result.
 
 A restatement that asks nothing records nothing. Most restatements ask nothing,
 and each item is one more entry in a list that is already long. Do not add a
 question to a restatement in order to record one.
 
-Record the item before sending the reply, with `bb decisions add`, and follow
+Record the item before sending the reply, with `bb agent-harness decisions add`, and follow
 the `decisions` skill for its rules:
 
 ```sh
-bb decisions add --question '<the question from the reply, with the few words it needs to stand alone in a sidebar row>' \
+bb agent-harness decisions add --question '<the question from the reply, with the few words it needs to stand alone in a list row>' \
   --option '<first reading> :: <what the task then is>' \
   --option '<second reading> :: <what the task then is>' \
   --recommend '<the best interpretation from the restatement, with its reason>' \
@@ -82,8 +82,8 @@ line that says the question was not recorded as a decision item.
 
 ### When the answer arrives
 
-- **The user answers in chat first.** Withdraw the item in that turn: `bb
-  decisions withdraw <id>`. The answer is already in the thread, and an open
+- **The user answers in chat first.** Withdraw the item in that turn:
+  `bb agent-harness decisions withdraw <id>`. The answer is already in the thread, and an open
   item would ask the user a second time.
 - **The user answers the item.** The thread receives a message that starts with
   `[Decision dec_… answered by the user]`. Its `Answer:` line is the answer to
@@ -113,7 +113,7 @@ days later.
 GOOD: the agent records the question, then sends the same reply with the ID.
 
 ```sh
-bb decisions add --question 'Improve the search on the orders page: do you mean speed or quality?' \
+bb agent-harness decisions add --question 'Improve the search on the orders page: do you mean speed or quality?' \
   --option 'Speed :: Results appear sooner.' \
   --option 'Quality :: The right results come back.' \
   --recommend 'Speed: "performance" most often means how long results take.' \

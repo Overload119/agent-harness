@@ -9,6 +9,7 @@ export const PORTABLE_SKILLS = [
   "adhd",
   "be-ambitious",
   "completion-focus",
+  "decisions",
   "explain-inline",
   "handoff",
   "plain-communication",

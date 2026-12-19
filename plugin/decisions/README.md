@@ -1,0 +1,48 @@
+# Decisions, product reviews and the Hierarchy view
+
+The **Decisions** tab in a thread's right panel lists the choices and the finished work that wait on the user. Agents record them with `bb agent-harness decisions …`; the user answers on the card, and the answer comes back to the thread that asked as a message. The `decisions` skill (`../../skills/ah-decisions/SKILL.md.liquid`) is the agent-facing guide. Turn the tab and the chat links off with the **Show the Decisions tab and link decision IDs in chat** setting.
+
+## Views
+
+The tab has three views. The choice is kept per window.
+
+- **Decisions.** Open decisions of the current thread's PM family, or **All**. A PM family is the nearest thread above the asker titled `PM: …`, `PM Lead: …` or `Chief of Staff: …` (see `../threads-model.ts`). Each card shows the question, options with details, the recommendation, an optional brief, optional mock tabs, earlier answers as chips, and a goal pill. The answer box keeps unsent text per decision in local storage until the item is sent, dismissed, or closed. Cmd+Enter sends the focused card. **More context** asks the asking thread for a brief. **Discuss in a side chat** opens a fork of the asking thread under the card. Decided items stay in a collapsed **Decided** log; items whose asking thread is archived are listed read-only at the bottom of **All** and are not counted.
+- **Product Review.** Finished UI work to try: what changed, why, what is asked, the link, where it lives, numbered steps, and the proof (screenshots, one or two recordings played side by side with step markers, and links). The answers are **Looks good** and **Needs changes** with feedback and pasted screenshots. **Dismiss** withdraws the review; its notice offers **Undo** for ten seconds, and the server keeps the item for 10 minutes.
+- **Hierarchy.** Who reports to whom, from the thread tree, with direct, total and working counts and the open decisions at and below each thread. Below it, a graph of the last 7 days of messages between you (the **You** node), threads and scripts.
+
+Decision IDs (`dec_` and eight hex characters) in chat messages become links that open the tab on that item; `links.ts` finds them and `links-view.tsx` draws them with the CSS Custom Highlight API, so the transcript DOM is never changed.
+
+## Priority
+
+Open items sort blocking first, then items whose goal is a main goal, then a lower-priority goal, then no goal, then oldest first. A decision takes the open goals of its PM from the Goals page unless it names its own (`--goal g12`, `--no-goal`, or `decisions goal <id> …`). Goal edits do not refresh the tab by themselves; the pills update on the next refresh of the list.
+
+## Storage
+
+- Each decision is one KV record, `decision:<id>`, at most 256 KiB with its answer.
+- Brief pages and mock tabs are copied from the author's thread storage into the plugin's SQLite table `decision_pages` when the command runs, so they still show when that thread's machine is offline. A page is at most 1,000,000 bytes, the same limit as other harness pages.
+- Proof screenshots and recordings are read from the machine of the thread that checked them and stored in the SQLite table `proof_files`. They are served at `/api/v1/plugins/agent-harness/http/proof?file=<id>`.
+- A dismissed review is held for 10 minutes for **Undo**, then deleted with its pages and proof.
+- The message flow job reads thread message events every 5 minutes and keeps its progress and the last graph in KV `message-flow:state` and `message-flow:snapshot`. A script's message counts as a script when it starts with an `ALL_CAPS:` marker or a `[tag]`.
+
+All SQLite tables share one migration list in `../database.ts`.
+
+## Agent and CLI access
+
+```sh
+bb agent-harness decisions add|list|show|decide|withdraw|brief|mock|review|goal|link --help
+bb plugin rpc call agent-harness <method> --input-file <json-file> --json
+```
+
+| Method | Purpose |
+| --- | --- |
+| `decisions` | List open, decided or all items; filter by PM, thread, kind or ID |
+| `addDecision`, `decideDecision`, `withdrawDecision` | Record, answer, or remove an item |
+| `setDecisionBrief`, `setDecisionMocks`, `setReviewDetails` | Attach a brief, mock tabs, or a review's reasons and proof |
+| `requestDecisionContext`, `discussDecision`, `linkEarlierDecisions`, `tagDecisionGoal` | More context, side chat, earlier answers, goal |
+| `messageFlow` | The last published message graph |
+
+Never decide an item with an agent's own choice; `decide` records what the user said.
+
+## Not included
+
+These parts of the personal plugin this was ported from are left out: a monitor that marks cards stale, merge request links and the "Looks good, ship" answer that authorized a merge, architecture-decision-record links on reviews, a sidebar roster of threads that need attention, and a focus-session planner.

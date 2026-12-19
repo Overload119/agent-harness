@@ -13,6 +13,14 @@ export const MIGRATIONS = [
   // The last goal number given out, and one-time markers. A deleted goal's ID is never given to a new goal,
   // because decisions name goals by ID.
   `CREATE TABLE goal_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
+  // Proof files of product reviews (plugin/decisions/proof-store.ts).
+  `CREATE TABLE proof_files (id TEXT PRIMARY KEY, decision_id TEXT NOT NULL, name TEXT NOT NULL, mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL, bytes BLOB NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE INDEX proof_files_decision ON proof_files (decision_id)`,
+  // Copied brief pages and mock tabs of decisions (plugin/decisions/page-store.ts). An explain-inline page can be
+  // larger than one plugin KV value, so pages are rows here, not KV keys.
+  `CREATE TABLE decision_pages (decision_id TEXT NOT NULL, kind TEXT NOT NULL, position INTEGER NOT NULL, file TEXT NOT NULL,
+      html TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (decision_id, kind, position))`,
 ];
 
 /** The plugin database with every migration applied. Safe to call from each feature: it returns BB's one handle. */
