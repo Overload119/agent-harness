@@ -18,7 +18,7 @@ For a new installation that follows tagged patches in the current release line:
 bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.5.0'
 ```
 
-This range accepts `0.4.x` releases; `@main` follows the latest commits, including
+This range accepts `0.5.x` releases starting at `0.5.0`; `@main` follows the latest commits, including
 unreleased work. An exact `@v0.5.0` install stays pinned. Existing `@main` users
 can keep their current source. See [CHANGELOG.md](CHANGELOG.md) for release and
 upgrade notes, and [RELEASING.md](RELEASING.md) for the publication process.

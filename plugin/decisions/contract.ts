@@ -1,4 +1,3 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { goalRank } from "./goals";
 
@@ -174,7 +173,8 @@ export const MOCKS_MAX = 6;
 /** One mock tab: its label, and its page by a storage-relative path that the server checks with `pageFileError`. A label equal to an answer's label ties the tab to that answer. */
 const mockTabs = z.array(z.object({ label: text(80), file: text(300) }).strict()).max(MOCKS_MAX);
 export const BRIEF_MAX = 20_000;
-export const decisionsContract = defineRpcContract({
+// The frontend uses these schemas too. Define the RPC contract in server.ts, not here.
+export const decisionsContract = {
   /** Open decisions (blocking first, then oldest), then the newest decided ones. `pmThreadId` keeps one PM's whole subtree. */
   decisions: {
     input: z.object({ status: z.enum(["open", "decided", "all"]).optional(), pmThreadId: z.string().min(1).optional(), threadId: z.string().min(1).optional(),
@@ -256,7 +256,7 @@ export const decisionsContract = defineRpcContract({
   restoreDecision: { input: z.object({ id: z.string().min(1) }).strict(), output: decisionSchema },
   /** Set a goal on one decision in place of its PM's: `goal` names it by ID, `goal: null` means no goal, `inherit` goes back to the PM's goals. */
   tagDecisionGoal: { input: z.object({ id: z.string().min(1), goal: goalId.nullable().optional(), inherit: z.boolean().optional() }).strict(), output: decisionSchema },
-});
+};
 
 type Urgency = Pick<Decision, "blocking" | "createdAt" | "id"> & { goal?: { lower: boolean } | null };
 /** Blocking first; then tied to a main goal, a lower-priority goal, no goal; then the longest-waiting. */

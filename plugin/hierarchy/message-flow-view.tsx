@@ -1,7 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { experimental_useRpcQuery as useRpcQuery, experimental_useTabVisible as useTabVisible, useBbNavigate } from "@get-bb/plugin-sdk/app";
-import { messageFlowContract } from "./message-flow";
-import { YOU, TRAVEL_SECONDS, flowGraph, laneMotion, type FlowLane, type FlowNode, type FlowSnapshot } from "./message-flow-model";
+import { messageFlowContract, YOU, TRAVEL_SECONDS, flowGraph, laneMotion, type FlowLane, type FlowNode, type FlowSnapshot } from "./message-flow-model";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 const messages = (count: number) => plural(count, "message", "messages");

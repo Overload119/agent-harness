@@ -33,6 +33,10 @@ bun run test:setup
 # plugin behavior and production typecheck
 bun run test:plugin
 
+# Git install packaging, from the committed tree (requires Git, npm, and BB)
+bun run test:plugin:git
+
+
 # support scope
 bun run test:support
 

@@ -26,13 +26,18 @@ Never move a published tag; publish a new version to fix a release.
    requirements and upgrade/migration steps. Update affected feature documentation.
 4. Run `bun test --timeout 30000`, `bun run typecheck:plugin`,
    `bb plugin types --check .`, and `bun run build:plugin`. Keep generated skill
-   resources with their sources. For packaging/dependency changes, also build an
-   isolated production-only copy as required by `AGENTS.md`; do not activate a
-   temporary plugin for validation. Reuse passing checks when the remaining changes
-   are only version metadata and documentation, but rebuild versioned artifacts.
+   resources with their sources. Check SDK types with the BB version matching the
+   supported pin; do not raise the SDK floor just to match a newer local BB.
+   Reuse passing checks when the remaining changes are only version metadata and
+   documentation, but rebuild versioned artifacts.
 5. Check the staged diff and commit the release changes. Verify the author and
    committer on the resulting commit. Prepare a release-notes file from the
    changelog entry, keeping upgrade steps and validation limits.
+6. From the exact commit to release, run `bun run test:plugin:git` before pushing
+   to `main` or tagging. It checks `HEAD`, not local edits. If a PR merge changes
+   the release commit, run the check again on the merge result before tagging.
+   The check builds a clean Git archive with BB's production dependency flags.
+   A normal build with dev dependencies cannot replace it.
 
 ## Publish
 

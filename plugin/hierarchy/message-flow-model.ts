@@ -142,6 +142,12 @@ export const flowSnapshotSchema = z.object({
 });
 export type FlowSnapshot = z.infer<typeof flowSnapshotSchema>;
 
+export const MESSAGE_FLOW_TAG = "message-flow";
+export const messageFlowContract = {
+  /** The last graph the job published, or null before the first one. */
+  messageFlow: { input: z.object({}).strict(), output: z.object({ snapshot: flowSnapshotSchema.nullable() }), tags: () => [MESSAGE_FLOW_TAG] },
+};
+
 /**
  * The graph the view reads, built from the counts. `live` holds the facts of
  * the threads BB lists now; a thread that is gone uses the facts saved when it

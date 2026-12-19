@@ -5,6 +5,20 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+## [0.5.1](https://github.com/Overload119/agent-harness/releases/tag/v0.5.1) — 2026-12-19
+
+### Fixed
+
+- Git installs and updates no longer fail while building the Decisions and
+  Hierarchy frontend. Those views no longer import the server SDK, which BB
+  does not install as a development dependency during Git updates.
+- Releases now check the Git build from a clean copy with the same dependency
+  flags BB uses.
+
+Run `bb plugin update agent-harness` for branch or compatible release-range
+installs. The plugin ID, settings, storage, and minimum BB and SDK versions
+are unchanged.
+
 ## [0.5.0](https://github.com/Overload119/agent-harness/releases/tag/v0.5.0) — 2026-12-19
 
 ### Added

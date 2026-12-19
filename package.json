@@ -11,6 +11,7 @@
     "build:plugin": "bun run export:skills && bb plugin build .",
     "typecheck:plugin": "tsc --noEmit -p tsconfig.plugin.json",
     "test:plugin": "bun test plugin/ test/plugin/ && tsc --noEmit -p tsconfig.plugin.json",
+    "test:plugin:git": "bun scripts/test-git-plugin-build.ts",
     "build:legacy": "bun scripts/build.ts",
     "install:plugin": "bun scripts/install-plugin.ts"
   },
@@ -23,7 +24,7 @@
     "zod": "^4.6.5"
   },
   "name": "bb-plugin-agent-harness",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "engines": {
     "bb": ">=0.49",

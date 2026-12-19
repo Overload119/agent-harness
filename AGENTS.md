@@ -34,10 +34,13 @@
   production plugin entrypoints. `bb plugin types --check .` verifies the SDK pin.
 - Run `bun test test/setup/ test/harness/ test/support/` for retained installer
   and shared-helper changes. Keep test fixtures isolated from user configuration.
-- Test production-dependency packaging in a clean copy, without installing or
-  activating that temporary copy. The Git installer builds with dev dependencies
-  omitted and lifecycle scripts disabled. Runtime dependencies must be declared;
+- Run `bun run test:plugin:git` on the exact commit before pushing changes to
+  Git-tracked installs or tagging a release. It tests a clean archive with
+  dev and optional dependencies omitted and lifecycle scripts disabled, without
+  installing the plugin into BB. Runtime dependencies must be declared;
   host-shimmed packages belong in devDependencies for types and local tests.
+  In modules the frontend imports, use plain RPC schema maps. Call the backend
+  SDK's `defineRpcContract` in `server.ts`, not in shared modules.
 - The loop runner, run-state helper, visualizer, and memory counter are removed.
   Do not reintroduce their source, build targets, tests, or dependencies.
 

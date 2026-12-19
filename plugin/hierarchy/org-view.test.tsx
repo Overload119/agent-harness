@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
-import { messageFlowContract } from "./message-flow";
+import { messageFlowContract } from "./message-flow-model";
 
 const fixture = (id: string, title: string, extra: Partial<PluginSidebarThread> = {}) => ({
   id, projectId: "project", displayTitle: title, title, titleFallback: title,

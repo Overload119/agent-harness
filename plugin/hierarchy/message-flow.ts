@@ -1,12 +1,10 @@
 // Message flow: a background job that counts the messages people and agents
 // send to threads, and the cached graph the Hierarchy view reads. Opening the
 // view never reads thread events; it reads the last graph the job published.
-import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { z } from "zod";
-import { WINDOW_HOURS, buildSnapshot, countEvents, flowSnapshotSchema, parseFlowState, pruneFlowState, type FlowEvent, type FlowFacts, type FlowSnapshot,
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { MESSAGE_FLOW_TAG, WINDOW_HOURS, buildSnapshot, countEvents, flowSnapshotSchema, parseFlowState, pruneFlowState, type FlowEvent, type FlowFacts, type FlowSnapshot,
   type FlowThread } from "./message-flow-model";
 
-export const MESSAGE_FLOW_TAG = "message-flow";
 export const FLOW_STATE_KEY = "message-flow:state";
 export const FLOW_SNAPSHOT_KEY = "message-flow:snapshot";
 /** How often the counts are brought up to date. A late graph is fine. */
@@ -23,11 +21,6 @@ const EVENT_PAGE = 100;
 /** Requests and messages per thread per run. Older messages beyond these are left out, which only a thread with thousands of new messages can reach. */
 const MAX_REQUESTS = 120;
 const MAX_MESSAGES = 4_000;
-
-export const messageFlowContract = defineRpcContract({
-  /** The last graph the job published, or null before the first one. */
-  messageFlow: { input: z.object({}).strict(), output: z.object({ snapshot: flowSnapshotSchema.nullable() }), tags: () => [MESSAGE_FLOW_TAG] },
-});
 
 /** The thread fields the job reads from `threads.list`. */
 export interface ListedThread {
