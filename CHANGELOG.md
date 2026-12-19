@@ -5,6 +5,8 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/Overload119/agent-harness/releases/tag/v0.5.0) — 2026-12-19
+
 ### Added
 
 - Goals page in BB's navigation rail. Each goal has a stable ID (`g1`, `g2`, …)

@@ -15,11 +15,11 @@ bb plugin install git:https://github.com/Overload119/agent-harness.git@main
 For a new installation that follows tagged patches in the current release line:
 
 ```sh
-bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.4.0'
+bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.5.0'
 ```
 
 This range accepts `0.4.x` releases; `@main` follows the latest commits, including
-unreleased work. An exact `@v0.4.0` install stays pinned. Existing `@main` users
+unreleased work. An exact `@v0.5.0` install stays pinned. Existing `@main` users
 can keep their current source. See [CHANGELOG.md](CHANGELOG.md) for release and
 upgrade notes, and [RELEASING.md](RELEASING.md) for the publication process.
 
@@ -60,7 +60,7 @@ bb plugin update agent-harness
 Review and confirm the proposed update. BB follows the installed branch, builds
 and reloads a compatible version. Use `bb plugin source agent-harness` to check
 its resolved commit afterward. Git tags or exact commit installs are pinned;
-the same update command also works for Git release-range installs such as `@^0.4.0`.
+the same update command also works for Git release-range installs such as `@^0.5.0`.
 
 Updates keep the same plugin ID and BB-managed settings/storage. This release
 moves saved week-based goal text into Unowned goals, keeps the evidence sources
