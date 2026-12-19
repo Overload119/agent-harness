@@ -89,10 +89,13 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 - Saved week-based goal text moves once into Unowned goals (IDs `g1`, …), and the
   old evidence sources become Brief sources. The old "Agent Harness goals"
-  automation is not changed: its ID is written to the plugin log; delete it in
-  BB's Automations.
+  automation is paused once, after `bb automation show` confirms it is the
+  harness's own (its 0.4 name or prompt). It is never deleted; delete it in BB's
+  Automations when you no longer need it. If it cannot be read or paused, or it
+  does not look like the harness's own, it is left unchanged and the plugin log
+  says why. The pause is tried once.
 - Decisions, pages and proof are new storage (KV `decision:` keys and SQLite
-  tables). The message flow job reads message events every 5 minutes into KV
+  tables). While the Decisions tab is on, the message flow job reads message events every 5 minutes into KV
   `message-flow:state` and `message-flow:snapshot`; scripts whose messages start
   with an `ALL_CAPS:` or `[tag]` marker show as scripts.
 - No new BB minimum: still BB >=0.49 and Plugin SDK >=0.6.132. Spoiler blocks

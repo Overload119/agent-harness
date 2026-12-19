@@ -2,6 +2,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { isGoalOwnerTitle } from "../threads-model";
 import { pluginDatabase } from "../database";
+import { pauseOldAutomation, runAutomation, type RunAutomation } from "./automation";
 import { assignSchema, defaultSources, parseGoals, saveSchema, setupInputSchema, sourcesSchema, statusSchema,
   type Goal, type GoalList, type Pm, type SetupInput, type SetupState, type Snapshot, type Sources, type Status } from "./contract";
 
@@ -20,6 +21,7 @@ const oldSetupSchema = z.object({
   configuration: z.object({ targetThreadId: z.string().catch(""), sources: z.unknown() }).passthrough().partial().catch({}),
   automationId: z.string().nullable().catch(null),
   automationProjectId: z.string().nullable().catch(null),
+  owner: z.string().nullable().catch(null),
 }).passthrough();
 const SETUP_KEY = "brief-setup";
 const MIGRATED = "migrated_week_goals";
@@ -29,7 +31,12 @@ const MIGRATED = "migrated_week_goals";
  * thread, or Unowned. Each owner's list has its own revision, so saving one PM's goals never conflicts with another's.
  * Nothing reads goals on a schedule; briefs run only on request.
  */
-export function createGoalsService(bb: BbPluginApi) {
+export function createGoalsService(bb: BbPluginApi, { automation = runAutomation, onChange }: {
+  /** The BB automation CLI, used once by the migration to pause the 0.4 brief schedule. */
+  automation?: RunAutomation;
+  /** Called after every change to goals, after the `goals-changed` event. */
+  onChange?: () => void;
+} = {}) {
   const db = pluginDatabase(bb);
 
   const listRows = db.prepare(`SELECT owner, revision, updated_at AS updatedAt FROM goal_lists`);
@@ -93,9 +100,10 @@ export function createGoalsService(bb: BbPluginApi) {
         const sources = sourcesSchema.safeParse(oldSetup.data.configuration.sources);
         await bb.storage.kv.set(SETUP_KEY, { revision: sources.success ? oldSetup.data.revision : 0, sources: sources.success ? sources.data : defaultSources() });
       }
+      // One attempt: the old setup is deleted below, so a failed pause is reported once and never retried.
       if (oldSetup.data.automationId) {
-        bb.log.warn(`Agent Harness no longer schedules goal briefs. Delete automation ${oldSetup.data.automationId}`
-          + `${oldSetup.data.automationProjectId ? ` in project ${oldSetup.data.automationProjectId}` : ""} in BB Automations; the plugin no longer manages it.`);
+        const result = await pauseOldAutomation(automation, oldSetup.data.automationId, oldSetup.data.automationProjectId, oldSetup.data.owner);
+        if (result.paused) bb.log.info(result.message); else bb.log.warn(result.message);
       }
     }
     // Deleted last, so a failure above leaves the old data for the next start.
@@ -139,7 +147,7 @@ export function createGoalsService(bb: BbPluginApi) {
       () => ({ id, title: `Thread ${id} (not found)`, parentThreadId: null }))));
     return { lists: lists(), pms: [...live, ...others] };
   }
-  const changed = () => bb.realtime.publish("goals-changed", {});
+  const changed = () => { bb.realtime.publish("goals-changed", {}); onChange?.(); };
   async function requireOwner(owner: string | null) {
     if (owner) await bb.sdk.threads.get({ threadId: owner }).catch(() => { throw new Error(`Thread ${owner} not found. A goal's owner is a PM thread ID, or Unowned.`); });
   }

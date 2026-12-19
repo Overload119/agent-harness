@@ -4,6 +4,7 @@ import { STANDING_INSTRUCTIONS } from "./src/plugin/instructions";
 
 import { methods as goalsMethods } from "./plugin/goals/contract";
 import { createGoalsService } from "./plugin/goals/service";
+import type { RunAutomation } from "./plugin/goals/automation";
 import { registerHarnessCli } from "./plugin/goals/cli";
 import { childThreadMethods, childThreadOptionsSchema } from "./plugin/new-child-thread";
 import { registerParentContext } from "./plugin/parent-context";
@@ -12,14 +13,14 @@ import { createReplyHandlers, spoilerMethods } from "./plugin/spoiler/reply";
 import { spoilerCheckCommand } from "./plugin/spoiler/check";
 import { readStoragePage } from "./plugin/pages/storage";
 import { messageFlowContract, messageFlowHandlers } from "./plugin/hierarchy/message-flow";
-import { decisionsContract } from "./plugin/decisions/contract";
+import { DECISIONS_TAG, decisionsContract } from "./plugin/decisions/contract";
 import { decisionHandlers } from "./plugin/decisions/decisions";
 import { searchMethods } from "./plugin/thread-search/contract";
 import { createThreadSearch } from "./plugin/thread-search/service";
 
 export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...messageFlowContract, ...decisionsContract, ...searchMethods });
 
-export async function registerAgentHarness(bb: BbPluginApi) {
+export async function registerAgentHarness(bb: BbPluginApi, { automation }: { automation?: RunAutomation } = {}) {
   const settings = bb.settings.define({
     sideChats: { type: "boolean", label: "Show Side chats", default: true },
     decisions: { type: "boolean", label: "Show the Decisions tab and link decision IDs in chat", default: true },
@@ -35,7 +36,8 @@ export async function registerAgentHarness(bb: BbPluginApi) {
   const messageFlow = messageFlowHandlers(bb, initial.decisions !== false);
   settings.onChange(next => { enabled = next.standingInstructions; messageFlow.setEnabled(next.decisions !== false); });
 
-  const goals = createGoalsService(bb);
+  // A goal edit changes the goal pills and the order of the decisions list, so it refreshes that list too.
+  const goals = createGoalsService(bb, { automation, onChange: () => bb.rpc.experimental_invalidate([DECISIONS_TAG]) });
   // A failed migration keeps the old data, so the next start tries again; it does not stop the plugin.
   await goals.migrate().catch(cause => bb.log.warn(`Could not move the week-based goals into Unowned: ${cause instanceof Error ? cause.message : String(cause)}`));
   const replies = createReplyHandlers(bb);

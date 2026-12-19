@@ -14,7 +14,7 @@ Decision IDs (`dec_` and eight hex characters) in chat messages become links tha
 
 ## Priority
 
-Open items sort blocking first, then items whose goal is a main goal, then a lower-priority goal, then no goal, then oldest first. A decision takes the open goals of its PM from the Goals page unless it names its own (`--goal g12`, `--no-goal`, or `decisions goal <id> …`). Goal edits do not refresh the tab by themselves; the pills update on the next refresh of the list.
+Open items sort blocking first, then items whose goal is a main goal, then a lower-priority goal, then no goal, then oldest first. A decision takes the open goals of its PM from the Goals page unless it names its own (`--goal g12`, `--no-goal`, or `decisions goal <id> …`). A goal edit refreshes the list right away, because the pills and the order depend on goals.
 
 ## Storage
 
@@ -22,7 +22,7 @@ Open items sort blocking first, then items whose goal is a main goal, then a low
 - Brief pages and mock tabs are copied from the author's thread storage into the plugin's SQLite table `decision_pages` when the command runs, so they still show when that thread's machine is offline. A page is at most 1,000,000 bytes, the same limit as other harness pages.
 - Proof screenshots and recordings are read from the machine of the thread that checked them and stored in the SQLite table `proof_files`. They are served at `/api/v1/plugins/agent-harness/http/proof?file=<id>`.
 - A dismissed review is held for 10 minutes for **Undo**, then deleted with its pages and proof.
-- The message flow job reads thread message events every 5 minutes and keeps its progress and the last graph in KV `message-flow:state` and `message-flow:snapshot`. A script's message counts as a script when it starts with an `ALL_CAPS:` marker or a `[tag]`.
+- While the Decisions setting is on, the message flow job reads thread message events every 5 minutes; while it is off, the job waits and reads nothing and keeps its progress and the last graph in KV `message-flow:state` and `message-flow:snapshot`. A script's message counts as a script when it starts with an `ALL_CAPS:` marker or a `[tag]`.
 
 All SQLite tables share one migration list in `../database.ts`.
 

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { registerAgentHarness } from "../../server";
+import type { RunAutomation } from "../../plugin/goals/automation";
 import { formatGoals, MAX_GOALS_LENGTH, parseGoals, type Goal, type GoalList, type SetupState, type Snapshot } from "../../plugin/goals/contract";
 
 const THREADS: Record<string, { title: string; parentThreadId?: string }> = {
@@ -13,7 +14,9 @@ const THREADS: Record<string, { title: string; parentThreadId?: string }> = {
 };
 const disposals: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const dispose of disposals.splice(0)) await dispose(); });
-async function setup(before?: (bb: BbPluginApi) => Promise<void>) {
+/** No test may reach the real BB automation CLI; a test that needs it passes its own fake. */
+const noAutomation: RunAutomation = async args => { throw new Error(`bb automation ${args[0]} is not available in tests`); };
+async function setup(before?: (bb: BbPluginApi) => Promise<void>, automation: RunAutomation = noAutomation) {
   const host = createFakePluginHost({ pluginId: "agent-harness", sdk: {
     threads: {
       list: (async ({ offset = 0 }: { offset?: number }) => offset ? [] : Object.entries(THREADS)
@@ -30,7 +33,7 @@ async function setup(before?: (bb: BbPluginApi) => Promise<void>) {
     },
   } as never });
   await before?.(host.bb);
-  await registerAgentHarness(host.bb);
+  await registerAgentHarness(host.bb, { automation });
   disposals.push(() => host.harness.lifecycle.dispose());
   return host;
 }
@@ -88,11 +91,12 @@ test("week-based goals of the old storage become Unowned goals, once; only the e
   expect(await host.bb.storage.kv.list("goals")).toEqual([]);
   expect(await host.harness.behavior.callRpc("setupRead", {}) as SetupState).toEqual({ revision: 3,
     sources: { bbProjectIds: ["proj_a"], gitlab: { host: "gitlab.example.com", repositories: ["group/app"] }, slack: null, guidance: "Read the dashboard" } });
-  // The schedule is not touched; the user is told to delete it.
-  expect(host.harness.inspection.logEntries.some(entry => entry.level === "warn" && entry.message.includes("auto_old"))).toBe(true);
+  // The schedule could not be read, so it is not touched, and the user is told why.
+  expect(host.harness.inspection.logEntries.some(entry => entry.level === "warn" && entry.message.includes("could not pause automation auto_old")
+    && entry.message.includes("not available in tests"))).toBe(true);
   // A second start changes nothing, even if a stray old key appears.
   await host.bb.storage.kv.set("goals:thr_goals", { threadId: "thr_goals", text: "- Again", weekOf: "2026-12-07", timezone: "UTC", revision: 1, updatedAt: "2027-01-01T00:00:00Z" });
-  const again = await host.harness.lifecycle.reload(bb => registerAgentHarness(bb));
+  const again = await host.harness.lifecycle.reload(bb => registerAgentHarness(bb, { automation: noAutomation }));
   disposals.push(() => again.harness.lifecycle.dispose());
   expect(list(await again.harness.behavior.callRpc("goalsRead", {}) as Snapshot, null).goals.map(goal => goal.id)).toEqual(["g1", "g2", "g3"]);
   expect(await again.bb.storage.kv.list("goals:")).toEqual([]);
@@ -218,4 +222,66 @@ test("brief sources: preview and load change nothing; apply needs the current re
   expect((await host.harness.behavior.runCli([...args, "--apply"])).exitCode).toBe(0);
   expect(JSON.parse((await host.harness.behavior.runCli(["status", "--json"])).stdout!)).toMatchObject({ revision: 2, sources: { slack: null } });
   expect((await host.harness.behavior.runCli(["setup", "--apply"])).exitCode).not.toBe(0);
+});
+
+/** A fake BB automation CLI with one automation, recording each command. */
+function automationCli(automation: { name: string; execution: { mode: string; prompt?: string } }, { failPause = false } = {}) {
+  const commands: string[][] = [];
+  let enabled = true;
+  const run: RunAutomation = async args => {
+    commands.push(args);
+    if (args[1] !== "auto_old" || args[3] !== "proj_a") throw new Error("Unknown automation");
+    if (args[0] === "show") return { id: "auto_old", projectId: "proj_a", enabled, ...automation };
+    if (args[0] === "pause") { if (failPause) throw new Error("bb automation pause failed: timed out"); enabled = false; return {}; }
+    throw new Error(`unexpected command ${args[0]}`);
+  };
+  return { run, commands, enabled: () => enabled };
+}
+const warned = (host: Host, text: string) => host.harness.inspection.logEntries.some(entry => entry.level === "warn" && entry.message.includes(text));
+
+test("the migration pauses the old goals automation when it is the harness's own, and never deletes it", async () => {
+  const cli = automationCli({ name: "Agent Harness goals (owner-1)", execution: { mode: "agent", prompt: "Agent Harness workflow owner-1. Run weekly-goals-brief." } });
+  const host = await setup(bb => oldStorage(bb), cli.run);
+  expect(cli.commands).toEqual([["show", "auto_old", "--project", "proj_a"], ["pause", "auto_old", "--project", "proj_a"]]);
+  expect(cli.enabled()).toBe(false);
+  expect(host.harness.inspection.logEntries.some(entry => entry.level === "info" && entry.message.includes("paused automation auto_old in project proj_a"))).toBe(true);
+  expect(warned(host, "auto_old")).toBe(false);
+  // The prompt prefix alone also proves ownership, for a schedule that was renamed.
+  const renamed = automationCli({ name: "Morning goals", execution: { mode: "agent", prompt: "Agent Harness workflow owner-1. Run weekly-goals-brief." } });
+  await setup(bb => oldStorage(bb), renamed.run);
+  expect(renamed.enabled()).toBe(false);
+});
+
+test("an automation that is not the harness's own is left untouched, with a warning that says why", async () => {
+  const cli = automationCli({ name: "My own brief", execution: { mode: "agent", prompt: "Summarize my week." } });
+  const host = await setup(bb => oldStorage(bb), cli.run);
+  expect(cli.commands.map(command => command[0])).toEqual(["show"]);
+  expect(cli.enabled()).toBe(true);
+  expect(warned(host, 'could not pause automation auto_old in project proj_a: it is named "My own brief"')).toBe(true);
+});
+
+test("a failed pause is a warning, the migration still completes, and the next start does not try again", async () => {
+  const cli = automationCli({ name: "Agent Harness goals (owner-1)", execution: { mode: "agent" } }, { failPause: true });
+  const host = await setup(bb => oldStorage(bb), cli.run);
+  expect(warned(host, "could not pause automation auto_old in project proj_a: bb automation pause failed: timed out")).toBe(true);
+  expect(list(await read(host), null).goals.map(goal => goal.id)).toEqual(["g1", "g2", "g3"]);
+  expect(await host.bb.storage.kv.get("goals-setup")).toBeUndefined();
+  const count = cli.commands.length;
+  const again = await host.harness.lifecycle.reload(bb => registerAgentHarness(bb, { automation: cli.run }));
+  disposals.push(() => again.harness.lifecycle.dispose());
+  expect(cli.commands).toHaveLength(count);
+});
+
+test("a goal change refreshes the decisions list, whose pills and order depend on goals", async () => {
+  const host = await setup();
+  const invalidations = host.harness.inspection.experimental_rpcInvalidations;
+  const before = invalidations.length;
+  await save(host, "pm", "- Search redesign", 0);
+  expect(invalidations.slice(before)).toContainEqual(["decisions"]);
+  const afterSave = invalidations.length;
+  await setStatus(host, { id: "g1", status: "at-risk" });
+  expect(invalidations.slice(afterSave)).toContainEqual(["decisions"]);
+  const afterStatus = invalidations.length;
+  await host.harness.behavior.callRpc("goalsAssign", { id: "g1", owner: null });
+  expect(invalidations.slice(afterStatus)).toContainEqual(["decisions"]);
 });

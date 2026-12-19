@@ -64,8 +64,8 @@ the same update command also works for Git release-range installs such as `@^0.4
 
 Updates keep the same plugin ID and BB-managed settings/storage. This release
 moves saved week-based goal text into Unowned goals, keeps the evidence sources
-and feature preferences, and logs the ID of an old Goals automation for you to
-delete; it does not change that automation. New
+and feature preferences, and pauses the old Goals brief automation once if it is
+the harness's own. It never deletes it; the plugin log says what happened. New
 child-composer preferences start with defaults until the first successful child
 creation; preferences from a separate plugin are not imported. Start a new agent
 session if it still lists old skills.
