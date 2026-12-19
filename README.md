@@ -220,10 +220,20 @@ reading. Messages from automations and other agent threads are left out. Type to
 filter, then press **Enter** to scroll the transcript to that message.
 
 Rebind or disable the shortcut in BB's keyboard settings. On Linux desktops where
-Ctrl+Shift+U starts Unicode input, choose another binding there. Jumping relies on BB's
-`#msg=<seq>` thread route and its `data-timeline-row-id` transcript rows. Neither is
-a public plugin API yet, so a BB update can break the jump while the list keeps
-working. Both are isolated in `plugin/message-navigator/transcript-dom.ts`.
+Ctrl+Shift+U starts Unicode input, choose another binding there.
+
+To open it with Cmd+T instead, first free Cmd+T from BB's default "new side-panel tab"
+command. While another command holds a key, BB leaves the plugin's binding unset.
+
+```sh
+bb settings keyboard set panel.newTab disabled --platform mac
+bb settings keyboard set plugin:agent-harness/message-navigator mod+t --platform mac
+```
+
+Jumping relies on BB's `#msg=<seq>` thread route and its `data-timeline-row-id`
+transcript rows. Neither is a public plugin API yet, so a BB update can break the
+jump while the list keeps working. Both are isolated in
+`plugin/message-navigator/transcript-dom.ts`.
 
 ### Thread search
 
