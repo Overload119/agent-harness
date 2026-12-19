@@ -1,6 +1,6 @@
 ## Bring your agent workflow to another project
 
-Agent Harness bundles reusable skills, request shortcuts, a child-thread composer, a Side chats panel, a message navigator, spoiler blocks,
+Agent Harness bundles reusable skills, request shortcuts, a child-thread composer, a Side chats panel, a message navigator, thread search, spoiler blocks,
 goals, and a Decisions tab in one BB plugin. Install it once to make those capabilities available across
 projects. No organization-specific services or external accounts are required by the plugin itself.
 
@@ -29,6 +29,10 @@ and send all marks as one reply. `r-teach` uses this for its question rounds.
 
 Press Cmd+Shift+U to list the messages you sent in a thread, filter them, and jump
 the transcript back to one.
+
+Press Cmd+Shift+K to search every thread by title, first prompt or side chat question.
+Ranking runs locally and tolerates typos; an optional local Ollama model can rerank
+the top results.
 
 The repository also exports portable skill files for other agents through the
 skills CLI. That import supplies guidance; BB provides the panel and thread APIs.

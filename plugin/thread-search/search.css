@@ -1,0 +1,27 @@
+.ah-search-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--background); opacity: .6; }
+.ah-search-dialog { position: fixed; z-index: 41; top: 12vh; left: 50%; transform: translateX(-50%); width: min(720px, calc(100vw - 32px)); max-height: 72vh; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground); box-shadow: 0 12px 40px #0004; overflow: hidden; }
+.ah-search-dialog:focus { outline: none; }
+.ah-search-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ah-search-bar { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.ah-search-input { flex: 1; min-width: 0; box-sizing: border-box; padding: 14px 16px; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 15px; outline: none; }
+.ah-search-input::placeholder { color: var(--muted-foreground); }
+.ah-search-scope { margin-right: 12px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; font-size: 12px; }
+.ah-search-status { padding: 6px 16px; font-size: 11px; color: var(--muted-foreground); border-bottom: 1px solid var(--border); }
+.ah-search-results { position: relative; margin: 0; padding: 4px; list-style: none; overflow-x: hidden; overflow-y: auto; flex: 1; min-height: 0; }
+.ah-search-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.ah-search-row[aria-selected="true"] { background: var(--accent); color: var(--accent-foreground); }
+.ah-search-row-main { min-width: 0; }
+.ah-search-row-title { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 500; }
+.ah-search-row-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ah-search-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-search-row-meta { flex-shrink: 0; font-size: 11px; font-weight: 400; color: var(--muted-foreground); }
+.ah-search-row-snippet { margin-top: 2px; font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-search-row-parent { margin-top: 2px; font-size: 11px; color: var(--primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-search-parent-link { color: inherit; text-decoration: none; cursor: pointer; border-radius: 2px; }
+.ah-search-parent-link:hover { text-decoration: underline; }
+.ah-search-role { display: flex; align-items: center; justify-content: center; height: 20px; }
+.ah-search-role-icon { display: inline-flex; color: var(--muted-foreground); }
+.ah-search-role-icon[data-role="chief-of-staff"], .ah-search-role-icon[data-role="pm"] { color: var(--primary); }
+.ah-search-row[aria-selected="true"] .ah-search-role-icon:not([data-role="chief-of-staff"]):not([data-role="pm"]) { color: inherit; }
+.ah-search-empty { padding: 16px 12px; font-size: 12px; color: var(--muted-foreground); }
+.ah-search-hint { padding: 6px 16px; font-size: 11px; color: var(--muted-foreground); border-top: 1px solid var(--border); }

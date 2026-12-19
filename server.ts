@@ -14,8 +14,10 @@ import { readStoragePage } from "./plugin/pages/storage";
 import { messageFlowContract, messageFlowHandlers } from "./plugin/hierarchy/message-flow";
 import { decisionsContract } from "./plugin/decisions/contract";
 import { decisionHandlers } from "./plugin/decisions/decisions";
+import { searchMethods } from "./plugin/thread-search/contract";
+import { createThreadSearch } from "./plugin/thread-search/service";
 
-export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...messageFlowContract, ...decisionsContract });
+export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...messageFlowContract, ...decisionsContract, ...searchMethods });
 
 export async function registerAgentHarness(bb: BbPluginApi) {
   const settings = bb.settings.define({
@@ -36,7 +38,8 @@ export async function registerAgentHarness(bb: BbPluginApi) {
   const replies = createReplyHandlers(bb);
   // Decisions read goals in-process for their priority; a decision takes the open goals of its nearest PM.
   const decisions = decisionHandlers(bb, () => goals.goals());
-  registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies), ...decisions.commands });
+  const threadSearch = createThreadSearch(bb);
+  registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies), ...decisions.commands, ...threadSearch.cli });
   // Parent context names a thread's place in the tree. It is a fact about the thread, not a preference, so the
   // standingInstructions setting does not turn it off. It uses configure because only that context has the fork origin.
   registerParentContext(bb, PLUGIN_SKILLS, goals.goals);
@@ -66,7 +69,9 @@ export async function registerAgentHarness(bb: BbPluginApi) {
     ...replies,
     ...messageFlowHandlers(bb),
     ...decisions.handlers,
-  }, { experimental_discoverable: true, experimental_description: "Agent Harness side chats, goals, and the decisions and product reviews that wait on the user (decisions, addDecision, setDecisionBrief, decideDecision, withdrawDecision)." });
+    ...threadSearch.handlers,
+  }, { experimental_discoverable: true, experimental_description: "Agent Harness side chats, goals, thread search, and the decisions and product reviews that wait on the user (decisions, addDecision, setDecisionBrief, decideDecision, withdrawDecision)." });
+  threadSearch.start();
 }
 
 export default async function agentHarness(bb: BbPluginApi) { await registerAgentHarness(bb); }

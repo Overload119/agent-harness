@@ -90,6 +90,48 @@ thread data. Unloading Agent Harness removes its UI and instruction contribution
 thread history remains in BB's storage. No plugin-owned database or host service
 is required.
 
+## Thread search
+
+`thread-search/` is the **Search Threads…** dialog (default Cmd+Shift+K; the message
+navigator is Cmd+Shift+U, so they do not clash) and `bb agent-harness search`.
+
+- `ranking.ts` is pure: the tokenizer, a BM25F index over two fields (title weight 2,
+  first prompt weight 1; k1 1.2, b 0.75), the fuzzy layer, and `rank`. Each query word
+  expands to the index words it matches: the same word ×1.0, a prefix ×0.8 (from 3
+  letters, or 2 for the word still being typed), one typo ×0.6 (words of 4+ letters),
+  two typos ×0.4 (8+ letters), a typo in the start of a longer word ×0.5. Per query word
+  the best weight × BM25F counts; the sum is multiplied by the share of query words that
+  matched, then by `1 + 0.15 × 0.5^(days idle / 5)`. Numbers never match with a typo.
+- `activity.ts` reads each thread's turn requests once per change: the newest one is the
+  last-active time, the newest with `initiator: "user"` (the message navigator's rule) is
+  the time the user last messaged it.
+- `service.ts` keeps the index. It lists every thread (side chats included, workers and
+  `automations` runs left out) at start, every 2 minutes, and when a turn request or a
+  new title arrives. A thread is read again only when its `updatedAt` changed; its first
+  prompt is read once. One KV row per thread (`thread-search:thread:<id>`) holds the
+  first prompt and activity times, so after a reload only threads that changed are read. The index itself is
+  in memory and rebuilt after a sync that changed something. SQLite FTS5 was not used:
+  the fuzzy layer needs every word in memory anyway, the corpus is small, and the plugin
+  database (better-sqlite3) cannot be loaded by Bun's test runner.
+- `rerank.ts` defines the three settings (`searchRerank` off, `searchOllamaUrl`
+  `http://localhost:11434`, `searchRerankModel` `d3:4b`) and posts the top 10 to
+  Ollama's `/v1/systemone` decision endpoint as one labelled choice. A failure or a
+  3-second timeout returns the BM25 order with the reason; it never throws. The dialog
+  warms the model when it opens (30-second limit), because loading takes longer than a rerank.
+- `contract.ts` holds the RPC methods: `threadSearch`, `threadSearchRerank`,
+  `threadSearchWarm`, `threadSearchUserMessageTimes`.
+- `search-view.tsx` is the dialog. The list before typing comes from BB's live sidebar
+  list ordered by `threadSearchUserMessageTimes`. Results search 120 ms after typing;
+  the rerank runs 300 ms after that. Enter on a side chat calls `requestSideChat` from
+  `side-chat-focus.ts` and opens the parent; an archived side chat, Cmd+Enter, or the
+  Side chats setting turned off opens the chat itself.
+
+```sh
+bb agent-harness search <words> [--archived] [--no-rerank] [--json]
+bb agent-harness search status [--json]
+bb agent-harness search reindex [--json]
+```
+
 ## Spoiler blocks
 
 - `spoiler/spoiler.ts` reads the optional `label:` line and remembers opened
@@ -137,6 +179,7 @@ From the repository root, use `bun run test:plugin`, `bb plugin types --check .`
 and `bun run build:plugin`. Tests exercise the public BB fake host and component
 harness. They cover source boundaries, labels, pagination, archive/undo, stale and
 failed refreshes, repeated clicks, instruction toggling, selected-answer queuing,
+thread search ranking, rerank fallbacks and the search dialog,
 the collapsible list, storage that throws, opening a chat by request, spoiler
 blocks and marks, page reads, the check command, and parent context. Production entrypoints are typechecked; Bun executes test files.
 

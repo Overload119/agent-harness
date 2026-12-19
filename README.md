@@ -1,6 +1,6 @@
 # Agent Harness
 
-Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, spoiler blocks, goals owned
+Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, thread search, spoiler blocks, goals owned
 by PM threads, and a Decisions tab with product reviews and a Hierarchy view, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
 installing its skills or preferences into this checkout.
 
@@ -224,6 +224,33 @@ Ctrl+Shift+U starts Unicode input, choose another binding there. Jumping relies 
 `#msg=<seq>` thread route and its `data-timeline-row-id` transcript rows. Neither is
 a public plugin API yet, so a BB update can break the jump while the list keeps
 working. Both are isolated in `plugin/message-navigator/transcript-dom.ts`.
+
+### Thread search
+
+Press **Cmd+Shift+K** (macOS) / **Ctrl+Shift+K** (Windows/Linux) anywhere in BB, or run
+**Search Threads…** from the command palette. Before you type, the dialog lists the
+threads you last sent a message to, newest message first, then threads you never
+messaged. "You sent" uses the message navigator's rule: messages from automations and
+other agent threads do not count. Type to search thread titles, first prompts, and side
+chat questions from the last 30 days; **Include archived** adds archived threads.
+
+Results are ranked locally with BM25 (a standard word-relevance score that favors rare
+words and short titles) plus a fuzzy layer, so a typo (`redirct`) or a half-typed word
+(`depl`) still matches. A title whose role prefix is "Chief of Staff:", "PM:",
+"PM Lead:", "Coder:" or "Analyst:" shows a role icon. **↑↓** select, **Enter** opens,
+**Cmd+Enter** or Cmd-click opens in a split. A side chat opens in its parent's **Side
+chats** tab; Cmd+Enter opens the side chat itself. Agents can run the same search with
+`bb agent-harness search <words>`.
+
+An optional rerank asks a local [Ollama](https://ollama.com) model to reorder the top
+10 results. It is off by default. Turn it on in **Settings → Agent Harness**, where you
+can also set the Ollama base URL (default `http://localhost:11434`) and model (default
+`d3:4b`; it must support Ollama's `/v1/systemone` decision endpoint). When Ollama does
+not answer within 3 seconds, the results keep their BM25 order and the status line says
+why.
+
+The two dialog shortcuts do not overlap: Cmd+Shift+U is the message navigator inside one
+thread, Cmd+Shift+K searches every thread. Rebind either in BB's keyboard settings.
 
 ### Spoiler blocks
 

@@ -31,7 +31,7 @@
   },
   "bb": {
     "name": "Agent Harness",
-    "description": "Reusable skills, a child-thread composer, Side chats, goals with PM owners and on-request briefs, and optional standing instructions.",
+    "description": "Reusable skills, a child-thread composer, Side chats, thread search, a Decisions tab, goals with PM owners and on-request briefs, and optional standing instructions.",
     "branding": {
       "icon": "SideChat"
     },

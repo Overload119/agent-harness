@@ -20,7 +20,7 @@ const fail = (cause: unknown): never => { throw new PluginCliError(cause instanc
  * for example `spoiler check` and `decisions add`.
  */
 export function registerHarnessCli(bb: BbPluginApi, goals: GoalsService, extra: Record<string, PluginCliCommand> = {}) {
-  bb.cli.register(defineCli({ name: "agent-harness", summary: "Goals and their owners, brief sources, and the other Agent Harness commands",
+  bb.cli.register(defineCli({ name: "agent-harness", summary: "Goals, decisions, thread search, spoiler checks and brief sources",
     commands: {
       ...extra,
       setup: cliCommand({ summary: "Open the brief sources form in a BB thread, or preview/apply explicit sources JSON",
