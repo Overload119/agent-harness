@@ -290,6 +290,34 @@ test("a block alone has no marks, and a round offers them only under an opened a
   expect(blocks[1]!.container.querySelector("[data-spoiler-mark]")).toBeNull();
 });
 
+// Regression, 2026-12-19: a two-question round sent "Round 1 marks: got it 2; missed none; not marked 1."
+// That names two answers, Q2 got it and Q1 not marked; "missed none" is an empty list. The count is the
+// blocks of the message, also after a plugin reload drops the window state and the blocks mount again.
+test("a two-block round counts two answers, with Q1 opened and left unmarked, also after a reload", async () => {
+  const server = roundServer();
+  const { blocks, marks } = renderRound(server, 2, "1");
+  await settle();
+  await click(blocks[0]!.getByRole("button", { name: "Show answer" }));
+  await click(blocks[1]!.getByRole("button", { name: "Show answer" }));
+  await click(blocks[1]!.getByRole("button", { name: "Got it" }));
+  expect(marks.container.textContent).toContain("1 of 2 marked.");
+  expect(marks.container.textContent).toContain("Sends: Round 1 marks: got it 2; missed none; not marked 1.");
+  // A plugin reload clears every round in the window; the mounted blocks report again and the count stays 2.
+  for (const slot of mounted.splice(0)) slot.unmount();
+  resetOpenedForTest(); resetRoundsForTest();
+  const again = renderRound(server, 2, "1");
+  await settle();
+  await click(again.blocks[1]!.getByRole("button", { name: "Show answer" }));
+  await click(again.blocks[1]!.getByRole("button", { name: "Got it" }));
+  expect(again.marks.container.textContent).toContain("1 of 2 marked.");
+  // Marks of another message in the same window do not change this round.
+  render({ index: 4, message: { ...message, id: "msg_other" } });
+  await click(again.marks.getByRole("button", { name: "Send" }));
+  await settle();
+  expect(server.calls.filter((call) => call.method === "sendThreadReply").map((call) => call.input.text))
+    .toEqual(["Round 1 marks: got it 2; missed none; not marked 1."]);
+});
+
 test("marks change until Send, Send posts one reply with every answer named, and then nothing can change", async () => {
   const server = roundServer();
   const { blocks, marks } = renderRound(server);
