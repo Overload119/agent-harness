@@ -3,7 +3,8 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import plugin from "../../server";
-import { parentInstructions, type ThreadFacts } from "../../plugin/parent-context";
+import { goalInstructions, parentInstructions, type ThreadFacts } from "../../plugin/parent-context";
+import type { Goal } from "../../plugin/goals/contract";
 import { PLUGIN_SKILLS } from "../../src/plugin/skills";
 
 const TREE: Record<string, ThreadFacts> = {
@@ -81,5 +82,49 @@ test("the plugin adds the parent line to a child thread's instructions, keeps it
     await new Promise(resolve => setTimeout(resolve, 0));
     const again = await harness.behavior.resolveAgentConfiguration(context({ id: "x", parentThreadId: "late" }));
     expect(again.instructions?.split("\n")[0]).toBe('This thread is a child of "Owner: Late" (late).');
+  } finally { await harness.lifecycle.dispose(); }
+});
+
+const GOAL_TREE: Record<string, ThreadFacts> = {
+  chief: { title: "Chief of Staff: Operations", parentThreadId: null },
+  pm: { title: "PM: Harness", parentThreadId: "chief" },
+  child: { title: null, parentThreadId: "pm" },
+};
+const goal = (id: string, owner: string | null, text: string, extra: Partial<Goal> = {}): Goal =>
+  ({ id, owner, text, details: "", lower: false, status: "none", note: null, statusAt: null, ...extra });
+
+test("a PM thread and the threads under it see the PM's goals, with IDs and status; others see none", () => {
+  const goals = [goal("g2", "pm", "Search redesign", { status: "at-risk" }), goal("g5", "pm", "Guardrails review", { lower: true }), goal("g1", null, "Unowned goal")];
+  const look = (id: string) => GOAL_TREE[id];
+  const own = goalInstructions({ id: "pm", title: "PM: Harness", parentThreadId: "chief" }, look, goals)!;
+  expect(own.split("\n").slice(0, 3)).toEqual([
+    'The user\'s goals for "PM: Harness" (pm), with the PM\'s status (read them live: `bb agent-harness goals get --owner pm`):',
+    "- g2 [at-risk] Search redesign",
+    "- g5 (lower priority) [none] Guardrails review",
+  ]);
+  expect(own).toContain("`bb agent-harness goals status <goal> <on-track|at-risk|done|none> --note '<one line>'`");
+  expect(own).toContain("`bb agent-harness decisions add --goal <goal>`");
+  expect(own).not.toContain("Unowned goal");
+  // A thread under the PM sees the same goals; the Chief of Staff and a thread outside any PM see none.
+  expect(goalInstructions({ id: "child", title: null, parentThreadId: "pm" }, look, goals)).toBe(own);
+  expect(goalInstructions({ id: "chief", title: "Chief of Staff: Operations", parentThreadId: null }, look, goals)).toBeNull();
+  expect(goalInstructions({ id: "x", title: "Scratch", parentThreadId: null }, look, goals)).toBeNull();
+  expect(goalInstructions({ id: "child", title: null, parentThreadId: "pm" }, look, null)).toBeNull();
+  expect(goalInstructions({ id: "child", title: null, parentThreadId: "pm" }, look, [])).toBe('"PM: Harness" (pm) owns none of the user\'s goals right now. The user gives goals to PMs in the Goals page.');
+});
+
+test("the plugin tells a PM's child thread the goals saved for that PM, and a side chat nothing", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "agent-harness", agentSkillIds: PLUGIN_SKILLS, sdk: { threads: {
+    list: (async ({ offset = 0 }: { offset?: number }) => offset ? [] : Object.entries(GOAL_TREE).map(([id, thread]) => makeThreadResponse({ id, title: thread.title, parentThreadId: thread.parentThreadId }))) as never,
+    get: (async ({ threadId }: { threadId: string }) => { const thread = GOAL_TREE[threadId]; if (!thread) throw new Error("Thread not found"); return makeThreadResponse({ id: threadId, title: thread.title, parentThreadId: thread.parentThreadId }); }) as never,
+  } } });
+  try {
+    await plugin(bb);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await harness.behavior.callRpc("goalsSave", { owner: "pm", text: "- Ship the harness", expectedRevision: 0 });
+    const child = await harness.behavior.resolveAgentConfiguration(context({ id: "child", parentThreadId: "pm" }));
+    expect(child.instructions).toContain("- g1 [none] Ship the harness");
+    const sideChat = await harness.behavior.resolveAgentConfiguration(context({ id: "chat", parentThreadId: "pm" }, { kind: "fork", pluginId: "agent-harness" }));
+    expect(sideChat.instructions ?? "").not.toContain("Ship the harness");
   } finally { await harness.lifecycle.dispose(); }
 });

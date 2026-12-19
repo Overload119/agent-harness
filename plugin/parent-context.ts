@@ -1,4 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Goal } from "./goals/contract";
+import { isGoalOwnerTitle } from "./threads-model";
 
 const ANCESTORS_NAMED = 3;
 const TITLE_MAX = 120;
@@ -33,14 +35,44 @@ export function parentInstructions(thread: { parentThreadId: string | null; fork
   ].join("\n");
 }
 
+const GOAL_TEXT_MAX = 300;
+
+/**
+ * What a PM thread and every thread under it are told about the goals the user gave that PM: each goal with its ID and
+ * the PM's status, and how to report progress. Null outside a PM's family, or when the goals cannot be read.
+ */
+export function goalInstructions(thread: { id: string; title: string | null; parentThreadId: string | null }, lookup: Lookup, goals: readonly Goal[] | null): string | null {
+  if (!goals) return null;
+  const seen = new Set<string>();
+  let pm: { id: string; title: string } | null = null;
+  for (let id: string | null = thread.id; id && !seen.has(id); id = (id === thread.id ? thread.parentThreadId : lookup(id)?.parentThreadId) ?? null) {
+    seen.add(id);
+    const title = id === thread.id ? thread.title ?? lookup(id)?.title ?? null : lookup(id)?.title ?? null;
+    if (title && isGoalOwnerTitle(title)) { pm = { id, title }; break; }
+  }
+  if (!pm) return null;
+  const own = goals.filter(goal => goal.owner === pm.id);
+  const who = named(pm.id, { title: pm.title, parentThreadId: null });
+  if (!own.length) return `${who} owns none of the user's goals right now. The user gives goals to PMs in the Goals page.`;
+  const cut = (text: string) => text.length > GOAL_TEXT_MAX ? `${text.slice(0, GOAL_TEXT_MAX - 1)}…` : text;
+  return [
+    `The user's goals for ${who}, with the PM's status (read them live: \`bb agent-harness goals get --owner ${pm.id}\`):`,
+    ...own.map(goal => `- ${goal.id}${goal.lower ? " (lower priority)" : ""} [${goal.status}] ${cut(goal.text)}`),
+    `- Only the user changes a goal's text or owner. The PM reports progress on its goals: \`bb agent-harness goals status <goal> <on-track|at-risk|done|none> --note '<one line>'\`.`,
+    "- Tie a decision to one goal with `bb agent-harness decisions add --goal <goal>` when it serves one of several.",
+  ].join("\n");
+}
+
 /**
  * Adds the parent's name to every child thread's instructions, however the thread was created. BB calls `configure`
  * synchronously, so thread titles are kept in memory: loaded once, then updated from thread events.
  *
+ * A thread in a PM's family also gets that PM's goals. `goals` reads them synchronously from the plugin database.
+ *
  * `bb.agents.configure` also selects which of this plugin's skills a thread gets, so `skills` must name every skill the
  * plugin ships; a skill left out reaches no thread.
  */
-export function registerParentContext(bb: BbPluginApi, skills: readonly string[]) {
+export function registerParentContext(bb: BbPluginApi, skills: readonly string[], goals: () => readonly Goal[] | null = () => null) {
   const known = new Map<string, ThreadFacts>();
   const remember = (thread: { id: string; title?: string | null; titleFallback?: string | null; parentThreadId?: string | null }) => {
     known.set(thread.id, { title: thread.title ?? thread.titleFallback ?? null, parentThreadId: thread.parentThreadId ?? null });
@@ -57,11 +89,16 @@ export function registerParentContext(bb: BbPluginApi, skills: readonly string[]
   for (const event of ["thread.created", "thread.active", "thread.idle", "thread.unarchived"] as const) bb.events.on(event, ({ thread }) => remember(thread));
   bb.agents.configure(context => {
     const base = { tools: [], skills: [...skills] };
-    // A failure here would drop this plugin's skills from the thread, so the parent line is left out instead.
+    // A failure here would drop this plugin's skills from the thread, so the parent and goal lines are left out instead.
     try {
       const parentId = context.thread.parentThreadId;
       if (parentId && !known.has(parentId)) void bb.sdk.threads.get({ threadId: parentId }).then(remember, () => {});
-      const instructions = parentInstructions({ parentThreadId: parentId, forked: context.origin.kind === "fork" }, id => known.get(id));
+      const forked = context.origin.kind === "fork";
+      const lookup = (id: string) => known.get(id);
+      let owned: readonly Goal[] | null = null;
+      if (!forked) try { owned = goals(); } catch { owned = null; }
+      const instructions = [parentInstructions({ parentThreadId: parentId, forked }, lookup),
+        forked ? null : goalInstructions(context.thread, lookup, owned)].filter(Boolean).join("\n\n");
       return instructions ? { ...base, instructions } : base;
     } catch { return base; }
   });

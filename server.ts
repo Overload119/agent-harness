@@ -4,7 +4,6 @@ import { STANDING_INSTRUCTIONS } from "./src/plugin/instructions";
 
 import { methods as goalsMethods } from "./plugin/goals/contract";
 import { createGoalsService } from "./plugin/goals/service";
-import { runAutomation, type RunAutomation } from "./plugin/goals/automation";
 import { registerHarnessCli } from "./plugin/goals/cli";
 import { childThreadMethods, childThreadOptionsSchema } from "./plugin/new-child-thread";
 import { registerParentContext } from "./plugin/parent-context";
@@ -15,7 +14,7 @@ import { readStoragePage } from "./plugin/pages/storage";
 
 export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods });
 
-export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutomation = runAutomation) {
+export async function registerAgentHarness(bb: BbPluginApi) {
   const settings = bb.settings.define({
     sideChats: { type: "boolean", label: "Show Side chats", default: true },
     standingInstructions: {
@@ -27,17 +26,15 @@ export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutom
   let enabled = (await settings.get()).standingInstructions;
   settings.onChange(next => { enabled = next.standingInstructions; });
 
-  const goals = createGoalsService(bb, automation, { get: () => settings.get(), set: value => settings.experimental_set(value) });
-  await goals.initialize();
+  const goals = createGoalsService(bb);
+  // A failed migration keeps the old data, so the next start tries again; it does not stop the plugin.
+  await goals.migrate().catch(cause => bb.log.warn(`Could not move the week-based goals into Unowned: ${cause instanceof Error ? cause.message : String(cause)}`));
   const replies = createReplyHandlers(bb);
   registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies) });
   // Parent context names a thread's place in the tree. It is a fact about the thread, not a preference, so the
   // standingInstructions setting does not turn it off. It uses configure because only that context has the fork origin.
-  registerParentContext(bb, PLUGIN_SKILLS);
-  bb.agents.contributeInstructions(({ threadId }) => {
-    const goalInstructions = threadId === goals.target() ? "This is the configured Goals thread. For a brief or explicit goal update, use weekly-goals-brief and read bb agent-harness goals get --json. Other sources remain read-only." : "";
-    return [enabled ? STANDING_INSTRUCTIONS : "", goalInstructions].filter(Boolean).join("\n\n") || null;
-  });
+  registerParentContext(bb, PLUGIN_SKILLS, goals.goals);
+  bb.agents.contributeInstructions(() => enabled ? STANDING_INSTRUCTIONS : null);
   bb.rpc.register(rpcContract, {
     childThreadPreferences: async () => {
       const saved = await bb.storage.kv.get("child-thread-preferences");
@@ -48,11 +45,13 @@ export async function registerAgentHarness(bb: BbPluginApi, automation: RunAutom
       return { saved: true as const };
     },
     setupRead: () => goals.readSetup(),
-    setupOptions: ({ projectId }) => goals.options(projectId),
+    setupProjects: () => goals.projects(),
     setupPreview: input => goals.preview(input),
     setupApply: input => goals.apply(input),
-    goalsRead: ({ threadId }) => goals.readGoals(threadId),
-    goalsSave: input => goals.saveGoals(input),
+    goalsRead: () => goals.read(),
+    goalsSave: input => goals.save(input),
+    goalsAssign: input => goals.assign(input),
+    goalsSetStatus: input => goals.setStatus(input),
     questions: ({ sourceThreadId, offset }) => listQuestions(bb.sdk, sourceThreadId, offset),
     newQuestion: ({ sourceThreadId, firstMessage }) => newQuestion(bb.sdk, sourceThreadId, firstMessage),
     archiveQuestion: ({ sourceThreadId, threadId }) => setQuestionArchived(bb.sdk, sourceThreadId, threadId, true),

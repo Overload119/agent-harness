@@ -5,7 +5,7 @@ import { Spoiler } from "./plugin/spoiler/spoiler-view";
 import { SpoilerMarks } from "./plugin/spoiler/marks-view";
 import "./plugin/app.css";
 import { SetupSection, SetupInteraction } from "./plugin/goals/setup-view";
-import { GoalsPanel, useGoalsVisible } from "./plugin/goals/goals-view";
+import { GoalsPage } from "./plugin/goals/goals-view";
 import "./plugin/goals/styles.css";
 import { requestNewChildThread } from "./plugin/new-child-thread";
 import { NewChildThreadHandler } from "./plugin/new-child-thread-view";
@@ -54,10 +54,8 @@ export default definePluginApp((app) => {
   app.slots.experimental_codeFenceRenderer({ id: "spoiler", languages: ["spoiler"], component: Spoiler });
   // `::spoiler-marks{round="2"}` at the end of a message: "Got it" and "Missed" under each opened answer, and one Send.
   app.slots.messageDirective({ id: "spoiler-marks", component: SpoilerMarks });
-  app.slots.settingsSection({ id: "setup", title: "Setup", component: () => <SetupSection /> });
+  app.slots.settingsSection({ id: "setup", title: "Brief sources", component: () => <SetupSection /> });
   app.slots.pendingInteraction({ id: "setup", component: SetupInteraction });
-  app.slots.experimental_tab({ context: { kind: "thread" }, availability: "fixed", id: "goals",
-    title: "Goals", icon: "Target", layout: "flush", component: GoalsPanel,
-    useVisible: ({ threadId }) => useGoalsVisible(threadId),
-  });
+  // Goals and their owners, in BB's navigation rail. Nothing reads goals on a schedule.
+  app.slots.navPanel({ id: "goals", title: "Goals", icon: "Target", path: "goals", component: GoalsPage });
 });

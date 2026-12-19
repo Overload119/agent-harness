@@ -1,18 +1,129 @@
-.wg-editor { display: flex; flex-direction: column; gap: 14px; padding: 20px; height: 100%; overflow: auto; box-sizing: border-box; color: var(--foreground); font-size: 13px; }
-.wg-editor h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
-.wg-editor p { margin: 0; line-height: 1.5; }
-.wg-editor header p, .wg-hint, .wg-footnote, .wg-save-row span { color: var(--muted-foreground); }
-.wg-editor textarea { flex: 1; min-height: 240px; width: 100%; resize: vertical; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: inherit; line-height: 1.65; font: inherit; box-sizing: border-box; }
-.wg-editor textarea:focus { outline: 2px solid var(--ring); outline-offset: 2px; }
-.wg-editor button { border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground); padding: 7px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
-.wg-editor button:disabled { opacity: .5; cursor: default; }
-.wg-editor .wg-save { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
-.wg-save-row { display: flex; align-items: center; gap: 10px; }
-.wg-footnote { font-size: 11px; }
-.wg-warning { border-left: 2px solid var(--foreground); padding-left: 10px; }
-.wg-error { color: var(--destructive); }
-.wg-editor details pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+/* Layout: the header, then the rail and the pane, which fill the rest of the height and scroll separately. */
+.wg-panel { container: wg / inline-size; position: relative; display: flex; flex: 1 1 auto; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; box-sizing: border-box; color: var(--foreground); font-size: 13px; line-height: 1.5; }
+.wg-panel *, .wg-menu * { box-sizing: border-box; }
+.wg-panel h1, .wg-panel h2, .wg-panel h3, .wg-panel p, .wg-panel pre { margin: 0; }
+.wg-panel ul { list-style: none; margin: 0; padding: 0; }
+.wg-head { flex: none; padding: 18px 24px 14px; border-bottom: 1px solid var(--border); }
+.wg-head h1 { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+.wg-head p { margin-top: 3px; color: var(--muted-foreground); }
+.wg-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); }
+.wg-rail { display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow-y: auto; padding: 12px 10px 20px; border-right: 1px solid var(--border); }
+.wg-pane { min-width: 0; min-height: 0; overflow-y: auto; }
+.wg-pane-inner { display: flex; flex-direction: column; max-width: 780px; padding: 22px 32px 56px; }
+.wg-loading { padding: 22px 24px; }
+.wg-muted { color: var(--muted-foreground); }
+.wg-banner { flex: none; padding: 8px 24px; border-bottom: 1px solid var(--border); color: var(--destructive-text, var(--destructive)); }
 .wg-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+/* Rail */
+.wg-rail-item { position: relative; display: flex; flex: none; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 calc(8px + var(--depth, 0) * 16px); border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wg-rail-item:hover { background: var(--surface-recessed, var(--accent)); }
+.wg-rail-item[data-on] { background: var(--state-active, var(--secondary)); font-weight: 600; }
+.wg-rail-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.wg-rail-item[data-nested]::before { content: ""; position: absolute; top: -1px; bottom: 0; left: calc(14px + (var(--depth) - 1) * 16px); width: 1px; background: var(--border); }
+.wg-rail-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg-count { flex: none; min-width: 16px; text-align: right; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.wg-count[data-warn] { color: var(--warning-text, var(--foreground)); font-weight: 600; }
+.wg-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
+.wg-gap { flex: none; height: 10px; }
+.wg-rail-toggle { gap: 4px; padding-left: 4px; color: var(--muted-foreground); }
+.wg-chevron { flex: none; transition: transform .15s; }
+.wg-rail-toggle[aria-expanded="true"] .wg-chevron, .wg-move .wg-chevron { transform: rotate(90deg); }
+
+/* Pane */
+.wg-pane-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.wg-pane-head h2 { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.wg-thread-link { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 0; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wg-thread-link span { font-weight: 400; color: var(--muted-foreground); transition: transform .15s, color .15s; }
+.wg-thread-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.wg-thread-link:hover span { color: var(--foreground); transform: translateX(2px); }
+.wg-panel h3 { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--muted-foreground); }
+.wg-panel h3 span { font-weight: 400; }
+.wg-group { display: flex; flex-direction: column; margin-top: 18px; padding-left: calc(var(--depth, 0) * 16px); }
+.wg-group h3, .wg-saved h3 { padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+.wg-group-link { padding: 0; border: 0; border-radius: 3px; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
+.wg-group-link::after { content: " →" / ""; color: var(--muted-foreground); opacity: 0; transition: opacity .15s; }
+.wg-group-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wg-group-link:hover::after, .wg-group-link:focus-visible::after { opacity: 1; }
+.wg-group-link:focus-visible, .wg-thread-link:focus-visible, .wg-link:focus-visible, .wg-toast-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.wg-none { padding: 8px 0 0; }
+.wg-link { padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wg-saved { margin-top: 22px; }
+
+/* Goal rows: the text, the PM's status, and the control that moves the goal, each in its own column. */
+.wg-goal { display: grid; grid-template-columns: minmax(0, 1fr) 76px auto; column-gap: 12px; align-items: start; padding: 9px 0; border-top: 1px solid var(--border-seam, var(--border)); }
+.wg-goal:first-child { border-top: 0; }
+.wg-goal-text { grid-column: 1; padding-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
+.wg-goal-text[data-quiet] { color: var(--muted-foreground); }
+.wg-details { margin-top: 3px; color: var(--muted-foreground); font-size: 12px; line-height: 1.55; }
+.wg-note { margin-top: 5px !important; padding-left: 8px; border-left: 2px solid var(--border); font-size: 12px; color: var(--foreground); }
+.wg-saved .wg-goal-text { color: var(--muted-foreground); }
+.wg-tag { display: inline-block; margin-right: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
+.wg-status { grid-column: 2; justify-self: start; margin-top: 4px; padding: 1px 8px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; line-height: 1.5; white-space: nowrap; color: var(--muted-foreground); }
+.wg-status[data-status="none"] { padding-left: 0; padding-right: 0; }
+.wg-status[data-status="on-track"] { color: var(--success); border-color: var(--success); }
+.wg-status[data-status="at-risk"] { color: var(--destructive-text, var(--destructive)); border-color: var(--destructive); }
+.wg-status[data-status="done"] { background: var(--success); border-color: var(--success); color: var(--background); }
+.wg-move { grid-column: 3; }
+
+/* Controls, after BB's small button. */
+.wg-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--input, var(--border)); border-radius: var(--radius-md, 6px); background: transparent; color: var(--foreground); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .15s; }
+.wg-button:hover, .wg-button[data-state="open"] { background: var(--state-hover, var(--accent)); transition-duration: 0s; }
+.wg-button:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--ring); border-color: var(--ring); }
+.wg-button:disabled { opacity: .5; pointer-events: none; }
+.wg-button.wg-primary { border-color: transparent; background: var(--foreground); color: var(--background); }
+.wg-button.wg-primary:hover { background: color-mix(in oklab, var(--foreground) 90%, transparent); }
+.wg-button.wg-quiet { border-color: transparent; color: var(--muted-foreground); }
+.wg-button kbd { font: inherit; font-weight: 400; opacity: .65; }
+.wg-move { gap: 3px; padding: 0 6px 0 9px; color: var(--muted-foreground); }
+.wg-move:hover, .wg-move[data-state="open"] { color: var(--foreground); }
+.wg-spinner { width: 11px; height: 11px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: wg-spin .7s linear infinite; }
+@keyframes wg-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wg-spinner { animation: none; } .wg-chevron, .wg-toast, .wg-thread-link span { transition: none; } }
+
+/* The editor reads as page text: no box until the pointer or the keyboard is on it. */
+.wg-edit { display: flex; flex-direction: column; }
+.wg-editor { display: block; width: calc(100% + 24px); min-height: 4.4em; margin: 0 -12px; padding: 8px 11px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 1.7; resize: none; overflow: hidden; outline: none; field-sizing: content; transition: background-color .15s, border-color .15s; }
+.wg-editor:hover { background: var(--surface-raised, transparent); }
+.wg-editor:focus { background: var(--surface-raised, transparent); border-color: var(--input, var(--border)); }
+.wg-editor::placeholder { color: var(--subtle-foreground, var(--muted-foreground)); }
+@supports not (field-sizing: content) { .wg-editor { overflow-y: auto; } }
+.wg-bar { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 8px; }
+.wg-bar[data-dirty] { position: sticky; bottom: 0; z-index: 1; margin: 8px -12px 0; padding: 8px 12px; background: var(--background); }
+.wg-hint { margin-left: auto; font-size: 12px; color: var(--muted-foreground); text-align: right; }
+.wg-notice { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--surface-destructive-border, var(--destructive)); border-radius: 8px; background: var(--surface-destructive, transparent); }
+.wg-notice p { flex: 1; min-width: 0; }
+.wg-compare { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.wg-compare pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; }
+.wg-compare-actions { display: flex; gap: 8px; }
+
+/* The owner menu renders outside the panel, so these rules do not sit under .wg-panel. Sizes follow BB's dropdown menu. */
+.wg-menu { z-index: 50; min-width: 200px; max-width: min(340px, calc(100vw - 16px)); max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md, 6px); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-md); font-size: 12px; line-height: 1.5; }
+.wg-menu-label { padding: 5px 8px; font-weight: 500; color: var(--muted-foreground); }
+.wg-menu-item { position: relative; display: flex; align-items: center; padding: 5px 32px 5px calc(8px + var(--depth, 0) * 14px); border-radius: 4px; cursor: default; user-select: none; outline: none; }
+.wg-menu-item[data-highlighted] { background: var(--state-hover, var(--accent)); }
+.wg-menu-check { position: absolute; right: 8px; display: inline-flex; }
+.wg-menu-separator { height: 1px; margin: 4px -4px; background: var(--muted); }
+
+.wg-toast { position: absolute; left: 50%; bottom: 20px; z-index: 2; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-md); font-size: 12px; opacity: 0; transform: translate(-50%, 6px); transition: opacity .2s, transform .2s; pointer-events: none; }
+.wg-toast[data-show] { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.wg-toast-action { padding: 0; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* A narrow panel, such as one half of a split: the rail sits above the pane, and a goal's controls move under its text. */
+@container wg (max-width: 640px) {
+  .wg-head { padding: 14px 16px 12px; }
+  .wg-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .wg-rail { max-height: 226px; padding: 8px 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .wg-pane-inner { padding: 16px 16px 48px; }
+  .wg-goal { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .wg-goal-text { grid-column: 1 / -1; }
+  .wg-status { grid-column: 1; grid-row: 2; align-self: center; margin-top: 0; }
+  .wg-move { grid-column: 2; grid-row: 2; }
+  .wg-bar { flex-wrap: wrap; }
+  .wg-hint { flex: 1 1 100%; margin-left: 0; text-align: left; }
+}
+
+/* Brief sources (Settings → Agent Harness, and the bb agent-harness setup form). */
 .ah-setup { color: var(--foreground); font-size: 13px; max-width: 760px; padding: 12px; }
 .ah-setup fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 12px 0; padding: 12px; }
 .ah-setup legend { font-weight: 600; padding: 0 5px; }

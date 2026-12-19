@@ -6,7 +6,7 @@ For each selected project, list unarchived, nondeleted, nonhidden threads using
 `bb thread list --project <id> --json`. Include idle/error work as well as running
 work. Reconcile with `bb thread count --project <id> --json` and use supported
 pagination where needed. Mark an incomplete inventory rather than claiming full
-coverage. Exclude the Goals thread itself from progress evidence.
+coverage. Exclude the brief thread and earlier brief threads from progress evidence.
 
 Read recent requests and completed answers for up to 15 relevant conversations.
 Inspect linked children read-only when necessary to substantiate a result, but
@@ -19,9 +19,9 @@ Use the connected GitLab tools or `glab` with the configured host. Resolve the
 authenticated identity using a read-only user query; never reuse another user's
 numeric author ID. Limit projects to the configured group/project paths.
 
-Read merged MRs authored by that identity, updated since Monday midnight in the
-configured timezone converted to UTC. Filter by actual `merged_at` for weekly
-results: later updates to old MRs do not make them this week's merges. Cap lists
+Read merged MRs authored by that identity, updated since the last comparable
+brief (or the last 7 days without one), converted to UTC. Filter by actual
+`merged_at`: later updates to old MRs do not make them new merges. Cap lists
 at five pages per repository and detailed reads at ten goal-relevant MRs total.
 Report truncation. Use older evidence only when needed and date it. Review
 linked deployment/outcome evidence before claiming more than a merge.
