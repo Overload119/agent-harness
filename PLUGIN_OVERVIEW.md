@@ -30,6 +30,10 @@ and send all marks as one reply. `r-teach` uses this for its question rounds.
 Press Cmd+Shift+U to list the messages you sent in a thread, filter them, and jump
 the transcript back to one.
 
+Press Cmd+Shift+L to highlight the current thread in the open sidebar without
+moving the caret. The sidebar scrolls only if the row is out of view. The
+shortcut does not expand groups or change filters.
+
 Press Cmd+Shift+K to search every thread by title, first prompt or side chat question.
 Ranking runs locally and tolerates typos; an optional local Ollama model can rerank
 the top results.

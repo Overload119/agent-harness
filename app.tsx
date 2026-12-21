@@ -19,6 +19,7 @@ import { NewChildThreadHandler } from "./plugin/new-child-thread-view";
 import "./plugin/new-child-thread.css";
 import { MessageNavigator, requestMessageNavigator } from "./plugin/message-navigator/navigator-view";
 import "./plugin/message-navigator/navigator.css";
+import { locateThread } from "./plugin/locate-thread";
 import { requestThreadSearch, ThreadSearchOverlay } from "./plugin/thread-search/search-view";
 import "./plugin/thread-search/search.css";
 
@@ -53,6 +54,12 @@ export default definePluginApp((app) => {
     run: ({ threadId, projectId }) => { if (threadId) requestMessageNavigator({ threadId, projectId }); },
   });
   app.slots.experimental_appOverlay({ id: "message-navigator", component: MessageNavigator });
+  app.commands.register({
+    id: "locate-thread", title: "Locate Current Thread in Sidebar",
+    defaultShortcut: { key: "l", mod: true, shift: true },
+    isAvailable: ({ threadId }) => threadId !== null,
+    run: ({ threadId }) => { if (threadId) locateThread(document, threadId); },
+  });
   app.commands.register({
     id: "thread-search", title: "Search Threads…",
     // Cmd+Shift+K ("find"); the message navigator above is Cmd+Shift+U. Both can be rebound in BB settings.

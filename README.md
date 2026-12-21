@@ -255,6 +255,18 @@ another panel until that existing registration is removed. This distribution doe
 not disable or edit Brain Shortcut. See [plugin/README.md](plugin/README.md) for
 RPCs, ownership, and verification boundaries.
 
+### Locate current thread in sidebar
+
+Press **Cmd+Shift+L** on macOS (**Ctrl+Shift+L** elsewhere) to briefly highlight
+the focused pane's thread in the open left sidebar. Only the sidebar scrolls,
+and only if the row is out of view. The composer keeps its focus and caret.
+Nothing happens if the sidebar is closed or the list has not rendered the row,
+for example because its group is collapsed or a filter excludes it.
+
+In **Settings → Keyboard**, rebind or disable **Locate Current Thread in Sidebar**.
+The command uses BB's thread shortcut attributes and the sidebar content scroller.
+It does not change the list provider, preferences, or open threads.
+
 ### Message navigator
 
 Press **Cmd+Shift+U** (macOS) / **Ctrl+Shift+U** (Windows/Linux) in a thread, or run

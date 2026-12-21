@@ -129,6 +129,7 @@ test("Cmd+Shift+K dialog: recent threads before typing, search with a rerank fal
     const shortcuts = Object.fromEntries(commands.map(command => [command.id, command.defaultShortcut]));
     expect(shortcuts["thread-search"]).toEqual({ key: "k", mod: true, shift: true });
     expect(shortcuts["message-navigator"]).toEqual({ key: "u", mod: true, shift: true });
+    expect(shortcuts["locate-thread"]).toEqual({ key: "l", mod: true, shift: true });
   } finally {
     await window.happyDOM.close();
     for (const [key, descriptor] of Object.entries(before)) {

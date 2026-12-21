@@ -5,6 +5,23 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+## [0.7.1](https://github.com/Overload119/agent-harness/releases/tag/v0.7.1) — 2026-12-21
+
+### Added
+
+- **Locate Current Thread in Sidebar** (Cmd+Shift+L on macOS, Ctrl+Shift+L
+  elsewhere) highlights the focused pane's thread in the open left sidebar.
+  Only the sidebar scrolls, and only when needed. Keyboard focus, the composer
+  caret and the open panes stay unchanged. The highlight respects reduced motion.
+- The command needs an existing row. It does not open the sidebar, expand
+  groups or change filters. Rebind or disable it in **Settings → Keyboard**.
+
+### Upgrade
+
+- No migration. The plugin ID, BB 0.49 minimum and SDK 0.6.132 pin are unchanged.
+  For `@main` and `@^0.7.0`, run `bb plugin update agent-harness`. Exact tags
+  stay pinned.
+
 ## [0.7.0](https://github.com/Overload119/agent-harness/releases/tag/v0.7.0) — 2026-12-21
 
 ### Added
