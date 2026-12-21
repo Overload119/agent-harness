@@ -5,6 +5,13 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+### Changed
+
+- **Brief sources** now groups BB projects separately from integrations. The
+  project grid adapts to the panel width and shows how many projects you selected.
+- **Review sources** shows a summary before **Apply sources** becomes available.
+  If you edit a source, review the updated selection before saving.
+
 ## [0.5.1](https://github.com/Overload119/agent-harness/releases/tag/v0.5.1) — 2026-12-19
 
 ### Fixed
