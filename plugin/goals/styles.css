@@ -124,17 +124,36 @@
 }
 
 /* Brief sources (Settings → Agent Harness, and the bb agent-harness setup form). */
-.ah-setup { color: var(--foreground); font-size: 13px; max-width: 760px; padding: 12px; }
-.ah-setup fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 12px 0; padding: 12px; }
-.ah-setup legend { font-weight: 600; padding: 0 5px; }
-.ah-setup label { display: block; margin: 9px 0; }
-.ah-setup input:not([type=checkbox]), .ah-setup select, .ah-setup textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--background); border: 1px solid var(--border); border-radius: 4px; padding: 7px; margin-top: 4px; }
-.ah-setup textarea { min-height: 65px; resize: vertical; }
-.ah-setup button { padding: 6px 10px; font: inherit; color: inherit; background: var(--secondary); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
-.ah-setup button:disabled { opacity: .5; cursor: default; }
-.ah-setup :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.ah-setup [role=alert] { color: var(--destructive); white-space: pre-wrap; }
-.ah-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.ah-setup p { line-height: 1.5; }
-.ah-projects { max-height: 180px; overflow-y: auto; }
-.ah-setup summary { cursor: pointer; margin: 8px 0; }
+.ah-setup { container: brief / inline-size; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; max-width: 760px; color: var(--foreground); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.ah-setup * { box-sizing: border-box; min-width: 0; }
+.ah-setup p, .ah-setup h3 { margin: 0; }
+.ah-setup fieldset { margin: 0; padding: 0; border: 0; width: 100%; }
+.ah-setup legend, .ah-guidance, .ah-source-review h3 { width: 100%; padding: 0; font-size: 13px; font-weight: 600; }
+.ah-setup legend { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ah-setup legend span, .ah-setup label span, .ah-setup fieldset p { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
+.ah-setup fieldset > p { margin-top: 6px; }
+.ah-source-list { display: grid; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; }
+.ah-projects { grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); max-height: 230px; overflow-y: auto; }
+.ah-projects p { grid-column: 1 / -1; padding: 6px 8px; }
+.ah-source { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 5px; cursor: pointer; }
+.ah-source:has(span) { display: grid; grid-template-columns: auto 5.5em 1fr; }
+.ah-source input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--primary); }
+.ah-source:has(:checked) { background: var(--state-active, var(--secondary)); }
+.ah-source:hover { background: var(--state-hover, var(--accent)); }
+.ah-source-fields { display: grid; gap: 10px; padding: 8px 8px 12px 32px; }
+.ah-code-host { grid-template-columns: 1fr 2fr; }
+.ah-source-fields label:last-child { grid-column: 1 / -1; }
+.ah-setup input:not([type=checkbox]), .ah-setup select, .ah-setup textarea { display: block; width: 100%; margin-top: 5px; padding: 6px 9px; border: 1px solid var(--input, var(--border)); border-radius: 6px; font: inherit; font-weight: 400; color: inherit; background: var(--background); }
+.ah-setup textarea { resize: vertical; }
+.ah-setup textarea::placeholder { color: var(--muted-foreground); }
+.ah-setup :is(input, select, textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.ah-source-review { width: 100%; padding: 12px; border-radius: 8px; background: var(--surface-recessed, var(--secondary)); }
+.ah-source-review ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; white-space: pre-wrap; }
+.ah-setup-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ah-setup [role=alert] { color: var(--destructive-text, var(--destructive)); white-space: pre-wrap; }
+
+@container brief (max-width: 480px) {
+  .ah-source-fields { grid-template-columns: 1fr; padding-left: 8px; }
+  .ah-source:has(span) { grid-template-columns: auto 1fr; row-gap: 0; }
+  .ah-source span { grid-column: 2; }
+}

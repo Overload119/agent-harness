@@ -84,9 +84,10 @@ bb agent-harness setup
 ```
 
 The same form is available in **Settings → Agent Harness → Brief sources**. From an
-ordinary terminal, pass `--thread <id>` or use settings. Choose where an on-request
-goals brief may look for evidence: BB projects, GitHub or GitLab repositories, Slack channels,
-and guidance. Review the summary, then apply. Installation creates no threads and
+ordinary terminal, pass `--thread <id>` or use settings. Select the BB projects that a goals
+brief can read. Under **Integrations**, choose GitHub or GitLab repositories and
+Slack channels. Add optional guidance, then select **Review sources**. Check the
+summary and select **Apply sources** to save. Installation creates no threads and
 no automations.
 
 Goals live on the **Goals** page in BB's navigation rail. Each goal has a stable
