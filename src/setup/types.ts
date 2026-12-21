@@ -1,12 +1,5 @@
 export type Manifest = Record<string, string>;
 
-export type CommandInstallRecord = {
-  managed?: boolean;
-  sourcePath?: string;
-  targetPath?: string;
-  installedFiles?: Manifest;
-};
-
 export type SkillInstallRecord = {
   managed?: boolean;
   sourceSkill?: string;
@@ -18,7 +11,6 @@ export type SkillInstallRecord = {
 export type InstallMetadata = {
   formatVersion: number;
   skills: Record<string, SkillInstallRecord>;
-  commands: Record<string, CommandInstallRecord>;
   source?: {
     repoRoot: string;
     commit: string;
@@ -35,7 +27,6 @@ export type SetupOptions = {
 
 export type SetupSourceOverrides = {
   commandsSourceDir?: string;
-  harnessCommandsSourceDir?: string;
 };
 
 export type SetupPaths = {
@@ -43,10 +34,8 @@ export type SetupPaths = {
   repoRoot: string;
   sourceDir: string;
   targetAgentsDir: string;
-  targetBinDir: string;
   targetDiagramsDir: string;
   targetDir: string;
   targetLogsDir: string;
-  targetMemoryDir: string;
   targetRoot: string;
 };

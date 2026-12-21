@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { listSkillDirectories, writeSkillDirectory } from "../src/setup/skills";
-import { createTemplateVariables } from "../src/setup/constants";
+import { TEMPLATE_VARIABLES } from "../src/setup/constants";
 import { renderTemplateFile } from "../src/setup/template";
 
 // This selection is exported separately for skills-only installation.
@@ -30,16 +30,15 @@ const rootDir = path.resolve(import.meta.dir, "..");
 
 /** Renders every skill for the plugin and returns their frontmatter names in folder order. */
 export async function exportHarnessSkills(outputDir = path.join(rootDir, "dist", "plugin-skills")): Promise<string[]> {
-  const variables = await createTemplateVariables(rootDir);
   await rm(outputDir, { recursive: true, force: true });
   const names: string[] = [];
   for (const sourceDir of await listSkillDirectories(path.join(rootDir, "skills"))) {
-    const rendered = await renderTemplateFile(path.join(sourceDir, "SKILL.md.liquid"), variables);
+    const rendered = await renderTemplateFile(path.join(sourceDir, "SKILL.md.liquid"), TEMPLATE_VARIABLES);
     const metadata = Bun.YAML.parse(rendered.match(/^---\n([\s\S]*?)\n---/)![1]) as { name: string };
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(metadata.name)) throw new Error(`Invalid skill name in ${sourceDir}`);
     names.push(metadata.name);
     const target = path.join(outputDir, metadata.name);
-    await writeSkillDirectory(sourceDir, target, variables);
+    await writeSkillDirectory(sourceDir, target, TEMPLATE_VARIABLES);
     if (metadata.name === "ah-mermaid") {
       const bundle = await Bun.build({
         entrypoints: [path.join(sourceDir, "scripts", "render-mermaid.ts")],

@@ -1,5 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Goal } from "./goals/contract";
+import { agentFamily, type AgentFamily, type AgentThread } from "./agents/identity";
+import { agentThread } from "./agents/service";
 import { isGoalOwnerTitle } from "./threads-model";
 
 const ANCESTORS_NAMED = 3;
@@ -69,26 +71,26 @@ export function goalInstructions(thread: { id: string; title: string | null; par
  *
  * A thread in a PM's family also gets that PM's goals. `goals` reads them synchronously from the plugin database.
  *
- * `bb.agents.configure` also selects which of this plugin's skills a thread gets, so `skills` must name every skill the
- * plugin ships; a skill left out reaches no thread.
+ * Read the current skill selection at each resolution, even for forks and threads without parent context.
  */
-export function registerParentContext(bb: BbPluginApi, skills: readonly string[], goals: () => readonly Goal[] | null = () => null) {
-  const known = new Map<string, ThreadFacts>();
-  const remember = (thread: { id: string; title?: string | null; titleFallback?: string | null; parentThreadId?: string | null }) => {
-    known.set(thread.id, { title: thread.title ?? thread.titleFallback ?? null, parentThreadId: thread.parentThreadId ?? null });
+export function registerParentContext(bb: BbPluginApi, skills: () => readonly string[], goals: () => readonly Goal[] | null = () => null,
+  agentContext?: (family: AgentFamily) => { instructions: string; tools: string[] }) {
+  const known = new Map<string, ThreadFacts & { agent: AgentThread }>();
+  const remember = (thread: Parameters<typeof agentThread>[0]) => {
+    known.set(thread.id, { title: thread.title ?? thread.titleFallback ?? null, parentThreadId: thread.parentThreadId ?? null, agent: agentThread(thread) });
   };
   let disposed = false;
   bb.onDispose(() => { disposed = true; });
   void (async () => {
     for (let offset = 0; !disposed; offset += 200) {
       const page = await bb.sdk.threads.list({ archived: false, limit: 200, offset });
-      page.forEach(remember);
+      for (const item of page) if (!known.has(item.id)) remember(item);
       if (page.length < 200) break;
     }
   })().catch(cause => bb.log.warn(`Could not load thread titles for child thread instructions: ${cause instanceof Error ? cause.message : String(cause)}`));
-  for (const event of ["thread.created", "thread.active", "thread.idle", "thread.unarchived"] as const) bb.events.on(event, ({ thread }) => remember(thread));
+  for (const event of ["thread.created", "thread.active", "thread.idle", "thread.unarchived", "thread.archived", "thread.deleted", "experimental_thread.parentChanged", "experimental_thread.events"] as const) bb.events.on(event, ({ thread }) => remember(thread));
   bb.agents.configure(context => {
-    const base = { tools: [], skills: [...skills] };
+    const base = { tools: [], skills: [...skills()] };
     // A failure here would drop this plugin's skills from the thread, so the parent and goal lines are left out instead.
     try {
       const parentId = context.thread.parentThreadId;
@@ -97,9 +99,15 @@ export function registerParentContext(bb: BbPluginApi, skills: readonly string[]
       const lookup = (id: string) => known.get(id);
       let owned: readonly Goal[] | null = null;
       if (!forked) try { owned = goals(); } catch { owned = null; }
+      const family = !forked && agentFamily({ ...context.thread, projectId: context.project.id }, id => known.get(id)?.agent);
+      let agent;
+      if (family && agentContext) {
+        try { agent = agentContext(family); }
+        catch { bb.log.warn("Could not load agent settings; keeping the default skills and goals."); }
+      }
       const instructions = [parentInstructions({ parentThreadId: parentId, forked }, lookup),
-        forked ? null : goalInstructions(context.thread, lookup, owned)].filter(Boolean).join("\n\n");
-      return instructions ? { ...base, instructions } : base;
+        agent?.instructions, forked ? null : goalInstructions(context.thread, lookup, owned)].filter(Boolean).join("\n\n");
+      return instructions ? { ...base, tools: agent?.tools ?? [], instructions } : base;
     } catch { return base; }
   });
 }

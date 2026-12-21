@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { PORTAL_SCOPE } from "../portal-scope";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import type { Goal, GoalList, Pm, Snapshot } from "./contract";
 import { formatGoals, MAX_GOALS_LENGTH } from "./contract";
@@ -60,21 +61,18 @@ function withGoals(tree: readonly Node[], snapshot: Snapshot) {
 type Draft = { text: string; base: number };
 type Drafts = Readonly<Record<string, Draft>>;
 const DRAFTS_KEY = "agent-harness:goals-drafts";
-function storedDrafts(): Drafts {
-  const stored = readStored<unknown>("session", DRAFTS_KEY, {});
+function storedDrafts(storageKey: string): Drafts {
+  const stored = readStored<unknown>("session", storageKey, {});
   if (!stored || typeof stored !== "object") return {};
   return Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, Draft] =>
     typeof entry[1]?.text === "string" && Number.isInteger(entry[1]?.base)));
 }
 /** Storage can be unavailable; drafts then live only as long as the panel. */
-function storeDrafts(drafts: Drafts) {
-  if (Object.keys(drafts).length) writeStored("session", DRAFTS_KEY, drafts);
-  else removeStored("session", DRAFTS_KEY);
+function storeDrafts(storageKey: string, drafts: Drafts) {
+  if (Object.keys(drafts).length) writeStored("session", storageKey, drafts);
+  else removeStored("session", storageKey);
 }
 
-declare const __BB_PLUGIN_ID__: string | undefined;
-/** Marks a menu that renders outside the panel as this plugin's, the way BB's own portaled overlays are marked. */
-const PORTAL_SCOPE = { "data-bb-portaled-overlay": "", "data-bb-plugin-root": "", ...(typeof __BB_PLUGIN_ID__ === "string" ? { "data-bb-plugin": __BB_PLUGIN_ID__ } : {}) };
 const GROWS_IN_CSS = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content");
 
 const Chevron = () => <svg className="wg-chevron" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
@@ -217,7 +215,9 @@ function storedView(): View {
 /** A browser that cannot store opens the panel on All goals. */
 function storeView(view: View) { writeStored("session", VIEW_KEY, view.kind === "all" ? "all" : keyOf(view.owner)); }
 
-export function GoalsPanel({ api, subscribe, onOpenThread }: {
+export function GoalsPanel({ api, subscribe, onOpenThread, fixedOwner }: {
+  /** Embedded in Agent settings: no list picker, fallback to All, or writes to the navigation page’s view. */
+  fixedOwner?: string;
   api: GoalsApi; subscribe?: (refresh: () => void) => () => void;
   /** Opens a PM's thread in BB; `split` asks for it beside the panel. Without it the PM's name is plain text. */
   onOpenThread?: (threadId: string, split: boolean) => void;
@@ -227,7 +227,8 @@ export function GoalsPanel({ api, subscribe, onOpenThread }: {
   const [chosen, setView] = useState<View>(storedView);
   const [focusEditor, setFocusEditor] = useState(false);
   const [showEmpty, setShowEmpty] = useState(false);
-  const [drafts, setDrafts] = useState<Drafts>(storedDrafts);
+  const draftKey = fixedOwner ? `${DRAFTS_KEY}:agent:${fixedOwner}` : DRAFTS_KEY;
+  const [drafts, setDrafts] = useState<Drafts>(() => storedDrafts(draftKey));
   const [saving, setSaving] = useState<Readonly<Record<string, true>>>({});
   const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -238,8 +239,8 @@ export function GoalsPanel({ api, subscribe, onOpenThread }: {
     toastTimer.current = setTimeout(() => setToast(null), undo ? 7000 : 2600);
   };
   useEffect(() => () => clearTimeout(toastTimer.current), []);
-  useEffect(() => storeDrafts(drafts), [drafts]);
-  useEffect(() => storeView(chosen), [chosen]);
+  useEffect(() => storeDrafts(draftKey, drafts), [draftKey, drafts]);
+  useEffect(() => { if (!fixedOwner) storeView(chosen); }, [chosen, fixedOwner]);
 
   /** Numbers each request, so an answer that arrives after a newer one is dropped. */
   const latest = useRef(0);
@@ -278,7 +279,7 @@ export function GoalsPanel({ api, subscribe, onOpenThread }: {
 
   const tree = pmTree(snapshot.pms);
   // A remembered list whose PM thread is gone falls back to All goals.
-  const view: View = chosen.kind === "owner" && chosen.owner !== null && !snapshot.pms.some(pm => pm.id === chosen.owner) ? { kind: "all" } : chosen;
+  const view: View = fixedOwner ? { kind: "owner", owner: fixedOwner } : chosen.kind === "owner" && chosen.owner !== null && !snapshot.pms.some(pm => pm.id === chosen.owner) ? { kind: "all" } : chosen;
   const { shown, hidden } = withGoals(tree, snapshot);
   const nameOf = (owner: string | null) => owner === null ? "Unowned" : snapshot.pms.find(pm => pm.id === owner)?.title ?? owner;
   const total = snapshot.lists.reduce((sum, list) => sum + list.goals.length, 0);
@@ -381,6 +382,12 @@ export function GoalsPanel({ api, subscribe, onOpenThread }: {
       </section>}
     </>;
   }
+
+  if (fixedOwner) return <section className="wg-panel" aria-label="Goals">
+    {error && <p role="alert" className="wg-banner">{error}</p>}
+    <div className="wg-pane">{listOf(snapshot, fixedOwner).goals.length || hasDraft(fixedOwner) ? pane : null}</div>
+    <Toast toast={toast} />
+  </section>;
 
   return <section className="wg-panel" aria-label="Goals">
     {head}

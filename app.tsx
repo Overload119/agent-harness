@@ -12,6 +12,8 @@ import { DecisionsPanel, DecisionsTabOpener } from "./plugin/decisions/decisions
 import { DECISIONS_TAB } from "./plugin/decisions/focus";
 import { DecisionLinks } from "./plugin/decisions/links-view";
 import "./plugin/decisions/decisions.css";
+import { AgentOverlay, useAgentMenu, agentMenuItem } from "./plugin/agents/view";
+import "./plugin/agents/styles.css";
 import { requestNewChildThread } from "./plugin/new-child-thread";
 import { NewChildThreadHandler } from "./plugin/new-child-thread-view";
 import "./plugin/new-child-thread.css";
@@ -21,6 +23,11 @@ import { requestThreadSearch, ThreadSearchOverlay } from "./plugin/thread-search
 import "./plugin/thread-search/search.css";
 
 export default definePluginApp((app) => {
+  app.slots.experimental_threadAction({
+    id: "agent-settings", title: "Agent settings…", icon: "Settings", group: experimental_THREAD_ACTION_GROUPS.open,
+    useData: useAgentMenu, item: ({ thread, data }) => agentMenuItem(thread.id, data),
+  });
+  app.slots.experimental_appOverlay({ id: "agent-settings", component: AgentOverlay });
   app.composer.experimental_registerCommand({
     id: "new-child-thread", title: "New Child Thread…",
     defaultShortcut: { key: "Enter", mod: true, shift: true },
@@ -79,5 +86,5 @@ export default definePluginApp((app) => {
   app.slots.settingsSection({ id: "setup", title: "Brief sources", component: () => <SetupSection /> });
   app.slots.pendingInteraction({ id: "setup", component: SetupInteraction });
   // Goals and their owners, in BB's navigation rail. Nothing reads goals on a schedule.
-  app.slots.navPanel({ id: "goals", title: "Goals", icon: "Target", path: "goals", component: GoalsPage });
+  app.slots.navPanel({ id: "goals", title: "Goals", icon: "Target", path: "goals", component: () => <GoalsPage /> });
 });

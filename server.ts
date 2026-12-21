@@ -1,14 +1,15 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { questionsMethods, listQuestions, newQuestion, setQuestionArchived } from "./plugin/questions";
-import { STANDING_INSTRUCTIONS } from "./src/plugin/instructions";
+import { selectSkills, skillSettings } from "./plugin/skills";
 
 import { methods as goalsMethods } from "./plugin/goals/contract";
 import { createGoalsService } from "./plugin/goals/service";
 import type { RunAutomation } from "./plugin/goals/automation";
 import { registerHarnessCli } from "./plugin/goals/cli";
 import { childThreadMethods, childThreadOptionsSchema } from "./plugin/new-child-thread";
+import { agentMethods } from "./plugin/agents/contract";
+import { registerAgents } from "./plugin/agents/service";
 import { registerParentContext } from "./plugin/parent-context";
-import { PLUGIN_SKILLS } from "./src/plugin/skills";
 import { createReplyHandlers, spoilerMethods } from "./plugin/spoiler/reply";
 import { spoilerCheckCommand } from "./plugin/spoiler/check";
 import { readStoragePage } from "./plugin/pages/storage";
@@ -19,6 +20,7 @@ import { decisionHandlers } from "./plugin/decisions/decisions";
 import { searchMethods } from "./plugin/thread-search/contract";
 import { createThreadSearch } from "./plugin/thread-search/service";
 
+export const agentContract = defineRpcContract(agentMethods);
 export const rpcContract = defineRpcContract({ ...questionsMethods, ...goalsMethods, ...childThreadMethods, ...spoilerMethods, ...messageFlowContract, ...decisionsContract, ...searchMethods });
 
 export async function registerAgentHarness(bb: BbPluginApi, { automation }: { automation?: RunAutomation } = {}) {
@@ -30,12 +32,16 @@ export async function registerAgentHarness(bb: BbPluginApi, { automation }: { au
       label: "Use communication, request-modifier, and artifact preferences",
       default: true,
     },
+    ...skillSettings,
   });
   const initial = await settings.get();
-  let enabled = initial.standingInstructions;
+  let selection = selectSkills(initial);
   // The Hierarchy view and its message graph live in the Decisions tab, so the message flow job waits while it is off.
   const messageFlow = messageFlowHandlers(bb, initial.decisions !== false);
-  settings.onChange(next => { enabled = next.standingInstructions; messageFlow.setEnabled(next.decisions !== false); });
+  settings.onChange(next => {
+    selection = selectSkills(next);
+    messageFlow.setEnabled(next.decisions !== false);
+  });
 
   // A goal edit changes the goal pills and the order of the decisions list, so it refreshes that list too.
   const goals = createGoalsService(bb, { automation, onChange: () => bb.rpc.experimental_invalidate([DECISIONS_TAG]) });
@@ -48,8 +54,10 @@ export async function registerAgentHarness(bb: BbPluginApi, { automation }: { au
   registerHarnessCli(bb, goals, { "spoiler check": spoilerCheckCommand(bb, replies), ...decisions.commands, ...threadSearch.cli });
   // Parent context names a thread's place in the tree. It is a fact about the thread, not a preference, so the
   // standingInstructions setting does not turn it off. It uses configure because only that context has the fork origin.
-  registerParentContext(bb, PLUGIN_SKILLS, goals.goals);
-  bb.agents.contributeInstructions(() => enabled ? STANDING_INSTRUCTIONS : null);
+  const agents = registerAgents(bb, id => goals.goals().filter(goal => goal.owner === id).length);
+  bb.rpc.register(agentContract, agents.handlers);
+  registerParentContext(bb, () => selection.skills, goals.goals, agents.context);
+  bb.agents.contributeInstructions(() => selection.instructions || null);
   bb.rpc.register(rpcContract, {
     childThreadPreferences: async () => {
       const saved = await bb.storage.kv.get("child-thread-preferences");

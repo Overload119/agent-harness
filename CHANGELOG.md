@@ -5,6 +5,36 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/Overload119/agent-harness/releases/tag/v0.6.0) — 2026-12-20
+
+### Added
+
+- Choose which skills Agent Harness adds to BB sessions. Disable one skill or
+  all bundled skills without losing individual choices. The plugin also omits
+  the standing rules that load disabled skills.
+- Right-click a PM, PM Lead or Chief of Staff thread to open **Agent settings**.
+  Edit standing instructions and review, correct or forget automatic memories.
+  Each note links to its source thread. A PM that owns goals also has a
+  **Goals** tab with the existing editor.
+- Settings and notes follow the owning thread across worktrees in the same BB
+  project. Workers receive guidance and notes without the memory tool. Working
+  arms of the Chief of Staff can update its memory.
+
+### Removed
+
+- Retired the duplicate `memory` skill, Markdown notebook tooling, `ah-memory`
+  CLI and internal `do-later` command. Use BB Memory for shared facts.
+
+### Upgrade
+
+- The plugin ID, existing BB data and minimum versions (BB 0.49 and SDK
+  0.6.132) are unchanged. Use `bb plugin update agent-harness` for `@main`
+  after publication. A `@^0.5.0` install stays on 0.5.x. Reload existing
+  agent sessions to pick up the new tools and instructions.
+- No Markdown notes are imported. Legacy setup keeps user notes and local
+  edits. Review old notes and copy useful shared facts with
+  `bb memory add --scope project`. Remove unused local CLI copies manually.
+
 ## [0.5.1](https://github.com/Overload119/agent-harness/releases/tag/v0.5.1) — 2026-12-19
 
 ### Fixed

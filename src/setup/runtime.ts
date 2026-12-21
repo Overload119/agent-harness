@@ -16,11 +16,9 @@ export function resolveSetupPaths(argv: string[], globalInstall = false): SetupP
   const homeDir = process.env.HOME ?? process.env.USERPROFILE ?? os.homedir();
   const targetRoot = globalInstall ? homeHarnessRoot() : path.resolve(process.cwd());
   const targetAgentsDir = globalInstall ? path.join(homeDir, ".agents") : path.join(targetRoot, ".agents");
-  const targetBinDir = globalInstall ? path.join(targetRoot, "bin") : repoHarnessSubdir(targetRoot, "bin");
   const targetDiagramsDir = globalInstall ? path.join(targetRoot, "diagrams") : repoHarnessSubdir(targetRoot, "diagrams");
   const targetDir = path.join(targetAgentsDir, "skills");
   const targetLogsDir = globalInstall ? path.join(targetRoot, "logs") : repoHarnessSubdir(targetRoot, "logs");
-  const targetMemoryDir = globalInstall ? path.join(targetRoot, "memory") : repoHarnessSubdir(targetRoot, "memory");
   const metadataPath = path.join(targetAgentsDir, "agent-harness-install.json");
 
   return {
@@ -28,11 +26,9 @@ export function resolveSetupPaths(argv: string[], globalInstall = false): SetupP
     repoRoot,
     sourceDir,
     targetAgentsDir,
-    targetBinDir,
     targetDiagramsDir,
     targetDir,
     targetLogsDir,
-    targetMemoryDir,
     targetRoot,
   };
 }

@@ -37,6 +37,14 @@ the top results.
 The repository also exports portable skill files for other agents through the
 skills CLI. That import supplies guidance; BB provides the panel and thread APIs.
 
+## Agent settings
+
+Right-click a PM, PM Lead or Chief of Staff thread to edit its instructions and
+review lessons it saves automatically. Settings and notes follow the thread
+across worktrees in the same BB project. Workers receive guidance and notes
+without write access to agent memory. Working arms of the Chief of Staff
+share its memory. A PM with goals also has a **Goals** tab in this dialog.
+
 ## Goals and decisions
 
 Keep your goals on the Goals page, each owned by a `PM:` or `PM Lead:` thread or

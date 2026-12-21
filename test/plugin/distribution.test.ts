@@ -21,7 +21,7 @@ test("maintained and shipped guidance has no personal or organization-specific d
   }
 });
 
-test("root BB package ships current skills and references, without the retired planning pair", async () => {
+test("root BB package ships current skills and references, without retired skills or a duplicate BB memory skill", async () => {
   const fixture = await createRepoFixture("ah-plugin-export-");
   try {
     const exported = fixture.filePath("skills");
@@ -32,7 +32,7 @@ test("root BB package ships current skills and references, without the retired p
     expect(await manifestFor(exported)).toEqual(await manifestFor(path.join(root, "dist/plugin-skills")));
     const names = await readdir(exported);
     expect(names).toContain("r-plan");
-    for (const old of ["ah-plan", "ah-prd", "plan", "prd"]) expect(names).not.toContain(old);
+    for (const old of ["ah-plan", "ah-prd", "plan", "prd", "memory", "ah-memory"]) expect(names).not.toContain(old);
     for (const name of names) {
       const skill = await Bun.file(path.join(exported, name, "SKILL.md")).text();
       expect(skill).toContain(`name: ${name}\n`);

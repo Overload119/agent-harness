@@ -4,7 +4,7 @@ import type { rpcContract } from "../../server";
 import { GoalsPanel, type GoalsApi } from "./editor";
 
 /** The Goals page in BB's navigation rail. */
-export function GoalsPage() {
+export function GoalsPage({ fixedOwner }: { fixedOwner?: string } = {}) {
   const rpc = useRpc<typeof rpcContract>();
   const api = useMemo<GoalsApi>(() => ({
     read: () => rpc.call("goalsRead", {}),
@@ -18,5 +18,5 @@ export function GoalsPage() {
   useEffect(() => () => { listener.current = null; }, []);
   const navigate = useBbNavigate();
   const openThread = useCallback((threadId: string, split: boolean) => navigate.toThread(threadId, split ? { split: true } : undefined), [navigate]);
-  return <GoalsPanel api={api} subscribe={subscribe} onOpenThread={openThread} />;
+  return <GoalsPanel key={fixedOwner} api={api} subscribe={subscribe} fixedOwner={fixedOwner} onOpenThread={fixedOwner ? undefined : openThread} />;
 }

@@ -21,6 +21,13 @@ export const MIGRATIONS = [
   // larger than one plugin KV value, so pages are rows here, not KV keys.
   `CREATE TABLE decision_pages (decision_id TEXT NOT NULL, kind TEXT NOT NULL, position INTEGER NOT NULL, file TEXT NOT NULL,
       html TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (decision_id, kind, position))`,
+  // One profile per owning thread. Worktrees are intentionally not part of either key.
+  `CREATE TABLE agent_settings (project TEXT NOT NULL, owner TEXT NOT NULL, instructions TEXT NOT NULL,
+      revision INTEGER NOT NULL, PRIMARY KEY (project, owner))`,
+  `CREATE TABLE agent_notes (revision INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, owner TEXT NOT NULL,
+      name TEXT NOT NULL, text TEXT NOT NULL, source TEXT NOT NULL, author TEXT NOT NULL, updated TEXT NOT NULL, current INTEGER NOT NULL)`,
+  `CREATE UNIQUE INDEX agent_current_note ON agent_notes(project, owner, name) WHERE current = 1`,
+  `CREATE INDEX agent_note_history ON agent_notes(project, owner, revision)`,
 ];
 
 /** The plugin database with every migration applied. Safe to call from each feature: it returns BB's one handle. */

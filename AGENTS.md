@@ -55,8 +55,8 @@
   `skills/ah-r-plan` becomes `.agents/skills/r-plan` in the destination. The BB
   plugin export uses each skill's frontmatter name.
 - User-facing OpenCode commands live in `src/opencode/commands/`; setup copies
-  them to the destination `.opencode/commands/`. Internal commands live in
-  `src/harness/commands/` and are managed only for a harness-repo setup.
+  them to the destination `.opencode/commands/`. Do not ship a `memory` skill:
+  BB supplies that skill and owns project and global memory.
 
 ## Goals workflow
 

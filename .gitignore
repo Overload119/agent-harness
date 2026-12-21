@@ -10,11 +10,7 @@ tasks/**
 
 node_modules/
 
-.agent-harness/*
-!.agent-harness/memory/
-!.agent-harness/memory/*.md
 .agent-harness/
-!/.agent-harness/memory/
 
 # BB rebuilds these bundles; rendered skill resources remain tracked.
 /dist/app.js

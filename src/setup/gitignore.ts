@@ -5,8 +5,6 @@ import { readTextIfExists } from "./fs";
 const GITIGNORE_ENTRIES = [
   "/.agents/agent-harness-install.json",
   ".agent-harness/",
-  "!.agent-harness/memory/",
-  "!.agent-harness/memory/*.md",
 ];
 
 export async function ensureGitignoreEntry(targetRoot: string, dryRun: boolean): Promise<boolean> {

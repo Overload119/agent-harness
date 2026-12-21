@@ -145,8 +145,8 @@ test("setup installs shipped skills, writes managed metadata, creates harness di
 
     expect(dryRunOutput).toContain("Would update .gitignore: add .agent-harness/");
     expect(dryRunOutput).toContain("Would update .gitignore: add /.agents/agent-harness-install.json");
-    expect(dryRunOutput).toContain("Would update .gitignore: add !.agent-harness/memory/");
-    expect(dryRunOutput).toContain("Would update .gitignore: add !.agent-harness/memory/*.md");
+    expect(dryRunOutput).not.toContain("!.agent-harness/memory/");
+    expect(dryRunOutput).not.toContain("Would install: memory");
     expect(dryRunOutput).toContain("Would install: r-plan");
     expect(await pathExists(path.join(dryRunRoot, ".gitignore"))).toBe(false);
     expect(await pathExists(path.join(dryRunRoot, ".agents", "agent-harness-install.json"))).toBe(false);
@@ -173,8 +173,8 @@ test("setup installs shipped skills, writes managed metadata, creates harness di
     const verifySkill = await readFile(path.join(installedSkillsDir, "verify", "SKILL.md"), "utf8");
 
     expect(installOutput).toContain("Updated .gitignore: added .agent-harness/");
-    expect(installOutput).toContain("Updated .gitignore: added !.agent-harness/memory/");
-    expect(installOutput).toContain("Updated .gitignore: added !.agent-harness/memory/*.md");
+    expect(gitignoreLines.join("\n")).not.toContain("memory");
+    expect(installedSkillNames).not.toContain("memory");
     expect(installOutput).toContain("install: r-plan");
     expect(installedSkillNames).toEqual(expectedSkills);
     expect(installedSkillNames).not.toContain("plan");
@@ -185,10 +185,7 @@ test("setup installs shipped skills, writes managed metadata, creates harness di
       const installed = await readFile(path.join(installedSkillsDir, name, "SKILL.md"), "utf8");
       expect(installed).toBe(await readFile(path.join(REPO_ROOT, "dist", "skills", name, "SKILL.md"), "utf8"));
     }
-    for (const name of ["ah-memory"]) {
-      expect(await pathExists(path.join(installRoot, ".agent-harness", "bin", name))).toBe(true);
-    }
-    for (const name of ["ah-loop", "ah-run-state", "ah-vis"]) {
+    for (const name of ["ah-memory", "ah-loop", "ah-run-state", "ah-vis"]) {
       expect(await pathExists(path.join(installRoot, ".agent-harness", "bin", name))).toBe(false);
     }
     expect(await pathExists(path.join(installRoot, "tui.json"))).toBe(true);
@@ -207,7 +204,8 @@ test("setup installs shipped skills, writes managed metadata, creates harness di
     expect(gitignoreLines.filter((line) => line === ".agent-harness/")).toHaveLength(1);
     expect(await pathExists(path.join(installRoot, ".agent-harness", "diagrams"))).toBe(true);
     expect(await pathExists(path.join(installRoot, ".agent-harness", "logs"))).toBe(true);
-    expect(await pathExists(path.join(installRoot, ".agent-harness", "memory"))).toBe(true);
+    expect(await pathExists(path.join(installRoot, ".agent-harness", "memory"))).toBe(false);
+    expect(await pathExists(path.join(installRoot, "AGENTS.md"))).toBe(false);
     expect(mermaidSkill).toContain(".agent-harness/diagrams/");
     expect(mermaidSkill).toContain("beautiful-mermaid");
     expect(mermaidSkill).toContain("renderMermaidSVG");
@@ -259,60 +257,20 @@ test("setup installs shipped skills, writes managed metadata, creates harness di
   }
 });
 
-test("AGENTS.md: adds memory section on first run, is idempotent on subsequent runs", async () => {
-  const targetRoot = await createTargetRepo("ah-setup-agents-");
-
+test("legacy upgrades preserve user notes and edited instruction blocks", async () => {
+  const root = await createTargetRepo("ah-setup-notes-");
   try {
-    const agentsPath = path.join(targetRoot, "AGENTS.md");
-    const initialContent = `## Skill Sources And Installs
-
-- Some existing content
-
-## Build And Visualizer Rules
-
-- Some other content
-`;
-    await writeFile(agentsPath, initialContent, "utf8");
-
-    const firstRun = await runSetupAndCapture(targetRoot, {});
-    expect(firstRun).toContain("Updated AGENTS.md: added agent-harness section");
-
-    const afterFirstRun = await readFile(agentsPath, "utf8");
-    expect(afterFirstRun).toContain("<!-- agent-harness-memory -->");
-    expect(afterFirstRun).toContain("<!-- /agent-harness-memory -->");
-    expect(afterFirstRun.match(/<!-- agent-harness-memory -->/g) || []).toHaveLength(1);
-
-    const secondRun = await runSetupAndCapture(targetRoot, {});
-    expect(secondRun).toContain("skip: agents (agent-harness section unchanged)");
-    expect(secondRun).not.toContain("Updated AGENTS.md");
-
-    const afterSecondRun = await readFile(agentsPath, "utf8");
-    expect(afterSecondRun.match(/<!-- agent-harness-memory -->/g) || []).toHaveLength(1);
-
-    const thirdRun = await runSetupAndCapture(targetRoot, {});
-    expect(thirdRun).toContain("skip: agents (agent-harness section unchanged)");
-
-    const afterThirdRun = await readFile(agentsPath, "utf8");
-    expect(afterThirdRun.match(/<!-- agent-harness-memory -->/g) || []).toHaveLength(1);
+    const agents = path.join(root, "AGENTS.md");
+    const instructions = "# User rules\n<!-- agent-harness-memory -->\nCustom notes\n<!-- /agent-harness-memory -->";
+    const notes = path.join(root, ".agent-harness", "memory", "PRODUCT.md");
+    await mkdir(path.dirname(notes), { recursive: true });
+    await writeFile(notes, "Existing project notes");
+    await writeFile(agents, instructions);
+    await runSetupAndCapture(root, { overwrite: true });
+    expect(await readFile(agents, "utf8")).toBe(instructions);
+    expect(await readFile(notes, "utf8")).toBe("Existing project notes");
   } finally {
-    await rm(targetRoot, { force: true, recursive: true });
-  }
-});
-
-test("setup creates .agent-harness/memory directory and recreates it after deletion", async () => {
-  const targetRoot = await createTargetRepo("ah-setup-memory-");
-
-  try {
-    await runSetupAndCapture(targetRoot, {});
-    expect(await pathExists(path.join(targetRoot, ".agent-harness", "memory"))).toBe(true);
-
-    await rm(path.join(targetRoot, ".agent-harness", "memory"), { force: true, recursive: true });
-    expect(await pathExists(path.join(targetRoot, ".agent-harness", "memory"))).toBe(false);
-
-    await runSetupAndCapture(targetRoot, { overwrite: true });
-    expect(await pathExists(path.join(targetRoot, ".agent-harness", "memory"))).toBe(true);
-  } finally {
-    await rm(targetRoot, { force: true, recursive: true });
+    await rm(root, { force: true, recursive: true });
   }
 });
 
@@ -324,7 +282,7 @@ test("setup installs skills into a separate destination project", async () => {
       await runSetup({}, ["bun", SETUP_SCRIPT]);
     });
 
-    expect(await pathExists(path.join(harnessRoot, ".agent-harness", "memory"))).toBe(true);
+    expect(await pathExists(path.join(harnessRoot, ".agent-harness", "memory"))).toBe(false);
     expect(await pathExists(path.join(harnessRoot, ".agents", "skills", "r-plan", "SKILL.md"))).toBe(true);
   } finally {
     await rm(harnessRoot, { force: true, recursive: true });
@@ -347,7 +305,7 @@ test("setup works when run from any directory (not just the harness repo)", asyn
 
     expect(result.exitCode).toBe(0);
     expect(stdout + stderr).toContain("Installed");
-    expect(await pathExists(path.join(unrelatedDir, ".agent-harness", "memory"))).toBe(true);
+    expect(await pathExists(path.join(unrelatedDir, ".agent-harness", "memory"))).toBe(false);
     expect(await pathExists(path.join(unrelatedDir, ".agents", "skills", "r-plan", "SKILL.md"))).toBe(true);
   } finally {
     await rm(unrelatedDir, { force: true, recursive: true });
@@ -417,8 +375,8 @@ Deploy workflow here.
       expect(await pathExists(path.join(agentsRoot, "skills", name, "SKILL.md"))).toBe(true);
     }
     expect(await pathExists(path.join(harnessRoot, ".opencode", "plugins"))).toBe(false);
-    expect(await pathExists(path.join(harnessRoot, "bin"))).toBe(true);
-    expect(await pathExists(path.join(harnessRoot, "memory"))).toBe(true);
+    expect(await pathExists(path.join(harnessRoot, "bin"))).toBe(false);
+    expect(await pathExists(path.join(harnessRoot, "memory"))).toBe(false);
     expect(await pathExists(path.join(harnessRoot, ".agents"))).toBe(false);
     expect(await pathExists(path.join(fakeHome, ".codex"))).toBe(false);
     expect(await pathExists(path.join(cwd, ".agents"))).toBe(false);
@@ -437,11 +395,10 @@ test("setup --global migrates legacy ~/.agent-harness/.agents skills and metadat
 
   try {
     await withEnv({ HOME: fakeHome }, async () => {
-      const { createTemplateVariables } = await import("../../src/setup/constants");
+      const { TEMPLATE_VARIABLES: templateVariables } = await import("../../src/setup/constants");
       const { renderedManifestFor } = await import("../../src/setup/manifest");
       const { writeSkillDirectory } = await import("../../src/setup/skills");
 
-      const templateVariables = await createTemplateVariables(REPO_ROOT);
       const sourceSkillDir = path.join(REPO_ROOT, "skills", "ah-r-plan");
       const legacyAgentsDir = path.join(fakeHome, ".agent-harness", ".agents");
       const legacySkillDir = path.join(legacyAgentsDir, "skills", "r-plan");
@@ -490,16 +447,17 @@ test("setup --global migrates legacy ~/.agent-harness/.agents skills and metadat
 });
 
 for (const modified of [false, true]) {
-  test(`combined r-plan upgrade ${modified ? 'preserves locally edited' : 'removes unchanged'} managed plan/prd`, async () => {
+  test(`upgrade ${modified ? 'preserves locally edited' : 'removes unchanged'} retired managed skills`, async () => {
     const targetRoot = await createTargetRepo('ah-combined-plan-');
     const { manifestFor } = await import('../../src/setup/manifest');
     try {
-      const metadata = { formatVersion: 1, skills: {} as Record<string, unknown>, commands: {} };
-      for (const name of ['plan', 'prd']) {
+      const metadata = { formatVersion: 1, skills: {} as Record<string, unknown> };
+      const retired = ['plan', 'prd', 'memory'];
+      for (const name of retired) {
         const dir = path.join(targetRoot, '.agents', 'skills', name);
         await mkdir(dir, { recursive: true });
         const skillPath = path.join(dir, 'SKILL.md');
-        await writeFile(skillPath, `---\nname: ah-${name}\ndescription: Old planning skill\n---\nOld content\n`);
+        await writeFile(skillPath, `---\nname: ${name}\ndescription: Retired skill\n---\nOld content\n`);
         metadata.skills[name] = { managed: true, targetPath: `.agents/skills/${name}`, installedFiles: await manifestFor(dir) };
         if (modified) await writeFile(skillPath, 'LOCAL CUSTOMIZATION\n');
       }
@@ -510,7 +468,7 @@ for (const modified of [false, true]) {
       expect(await pathExists(path.join(targetRoot, '.agents/skills/plan/SKILL.md'))).toBe(true);
       await runSetupAndCapture(targetRoot, { overwrite: true });
       const installedMetadata = JSON.parse(await readFile(metadataPath, 'utf8'));
-      for (const name of ['plan', 'prd']) {
+      for (const name of retired) {
         const file = path.join(targetRoot, '.agents/skills', name, 'SKILL.md');
         expect(await pathExists(file)).toBe(modified);
         if (modified) expect(await readFile(file, 'utf8')).toBe('LOCAL CUSTOMIZATION\n');

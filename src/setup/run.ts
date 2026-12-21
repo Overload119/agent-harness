@@ -3,19 +3,17 @@ import path from "node:path";
 import process from "node:process";
 import { Command } from "commander";
 
-import { createTemplateVariables } from "./constants";
+import { TEMPLATE_VARIABLES } from "./constants";
 import { listTopLevelMarkdownFiles } from "./commands";
 import { pathExists } from "./fs";
 import { ensureGitignoreEntry } from "./gitignore";
-import { ensureAgentsMdEntry } from "./agents";
+import { removeRetiredMemoryInstructions } from "./agents";
 import { renderedManifestFor, manifestFor, manifestsEqual } from "./manifest";
 import { loadMetadata } from "./metadata";
 import { confirmGlobalInstall, confirmInstall } from "./prompt";
 import { currentCommit, managedSkillTargetPath, resolveSetupPaths } from "./runtime";
 import { listSkillDirectories, skillNameFromSource, writeSkillDirectory } from "./skills";
 import type { SetupOptions, SetupSourceOverrides } from "./types";
-
-const HARNESS_BIN_CLIS = ["ah-memory"] as const;
 
 async function removePath(targetPath: string): Promise<void> {
   await rm(targetPath, { force: true, recursive: true });
@@ -136,13 +134,6 @@ export async function runSetup(
   sourceOverrides: SetupSourceOverrides = {},
 ): Promise<void> {
   const paths = resolveSetupPaths(argv, options.global === true);
-  const TEMPLATE_VARIABLES = await createTemplateVariables(paths.repoRoot);
-
-  const rgCheck = Bun.spawnSync({ cmd: ["which", "rg"], stdout: "pipe", stderr: "ignore" });
-  if (rgCheck.exitCode !== 0) {
-    console.error("ripgrep (`rg`) is required but not found. Please install it and try again.");
-    process.exit(1);
-  }
 
   if (!(await pathExists(paths.sourceDir))) {
     console.error(`Source skills directory not found: ${paths.sourceDir}`);
@@ -171,55 +162,9 @@ export async function runSetup(
   }
 
   await ensureGitignoreEntry(paths.targetRoot, options.dry === true);
-  const agentsResult = await ensureAgentsMdEntry(paths.targetRoot, options.dry === true);
-  if (agentsResult === "skipped") {
-    console.log("skip: agents (agent-harness section unchanged)");
-  }
+  await removeRetiredMemoryInstructions(paths.targetRoot, options.dry === true);
 
   const prefix = options.dry ? "Would " : "";
-  const modeLabel = options.global ? "global harness root" : "current repo";
-  const harnessBinDir = path.join(paths.repoRoot, ".agent-harness", "bin");
-
-  console.log(`${prefix}building harness CLIs...`);
-  if (!options.dry) {
-    const installResult = Bun.spawnSync({
-      cmd: ["bun", "install"],
-      cwd: paths.repoRoot,
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    if (installResult.exitCode !== 0) {
-      console.error("Failed to install dependencies.");
-      process.exit(1);
-    }
-    const buildResult = Bun.spawnSync({
-      cmd: ["bun", "scripts/build.ts"],
-      cwd: paths.repoRoot,
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    if (buildResult.exitCode !== 0) {
-      console.error("Failed to build harness CLIs.");
-      process.exit(1);
-    }
-  }
-
-  console.log(`${prefix}installing harness CLIs to ${paths.targetBinDir} (${modeLabel})...`);
-  if (!options.dry) {
-    if (harnessBinDir === paths.targetBinDir) {
-      console.log(`skip: harness CLIs already in place`);
-    } else {
-      await mkdir(paths.targetBinDir, { recursive: true });
-      for (const cli of HARNESS_BIN_CLIS) {
-        const source = path.join(harnessBinDir, cli);
-        const dest = path.join(paths.targetBinDir, cli);
-        if (await pathExists(source)) {
-          await cp(source, dest, { preserveTimestamps: true });
-        }
-      }
-    }
-  }
-
   const metadata = await loadMetadata(paths.metadataPath);
   metadata.source = {
     repoRoot: paths.repoRoot,
@@ -381,10 +326,8 @@ export async function runSetup(
   }
 
   if (!options.dry) {
-    await mkdir(paths.targetBinDir, { recursive: true });
     await mkdir(paths.targetDiagramsDir, { recursive: true });
     await mkdir(paths.targetLogsDir, { recursive: true });
-    await mkdir(paths.targetMemoryDir, { recursive: true });
     await mkdir(paths.targetAgentsDir, { recursive: true });
     await Bun.write(paths.metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
   }
@@ -394,70 +337,7 @@ export async function runSetup(
   const tuiTarget = path.join(paths.targetRoot, "tui.json");
   const commandsSourceDir = sourceOverrides.commandsSourceDir ?? path.join(paths.repoRoot, "src", "opencode", "commands");
   const commandsTargetDir = path.join(paths.targetRoot, ".opencode", "commands");
-  const harnessCommandsSourceDir =
-    sourceOverrides.harnessCommandsSourceDir ?? path.join(paths.repoRoot, "src", "harness", "commands");
-  const harnessCommandsTargetDir = path.join(paths.targetRoot, ".opencode", "commands");
-
-  const cmdPrefix = options.dry ? "Would " : "";
-  const commandNames = ["do-later"];
-
-  if (isHarnessRepo) {
-    for (const commandName of commandNames) {
-      const sourceFile = path.join(harnessCommandsSourceDir, `${commandName}.md`);
-      const targetFile = path.join(harnessCommandsTargetDir, `${commandName}.md`);
-      const sourceExists = await pathExists(sourceFile);
-      const targetExists = await pathExists(targetFile);
-
-      const record = metadata.commands?.[commandName];
-      const managed = record?.managed === true;
-      const installedHash = record?.installedFiles?.["do-later.md"];
-
-      if (!sourceExists) continue;
-
-      const sourceHash = await Bun.hash(await Bun.file(sourceFile).text());
-
-      if (!targetExists) {
-        console.log(`${cmdPrefix}install: ${commandName} (internal command)`);
-        if (!options.dry) {
-          await mkdir(harnessCommandsTargetDir, { recursive: true });
-          await cp(sourceFile, targetFile);
-          metadata.commands = metadata.commands || {};
-          metadata.commands[commandName] = {
-            managed: true,
-            sourcePath: sourceFile,
-            targetPath: targetFile,
-            installedFiles: { "do-later.md": sourceHash },
-          };
-        }
-      } else if (options.overwrite && managed) {
-        console.log(`${cmdPrefix}update: ${commandName} (internal command)`);
-        if (!options.dry) {
-          await cp(sourceFile, targetFile);
-          metadata.commands = metadata.commands || {};
-          metadata.commands[commandName] = {
-            managed: true,
-            sourcePath: sourceFile,
-            targetPath: targetFile,
-            installedFiles: { "do-later.md": sourceHash },
-          };
-        }
-      } else if (managed && installedHash !== sourceHash) {
-        console.log(`${cmdPrefix}update: ${commandName} (upgrading to latest harness files)`);
-        if (!options.dry) {
-          await cp(sourceFile, targetFile);
-          metadata.commands = metadata.commands || {};
-          metadata.commands[commandName] = {
-            managed: true,
-            sourcePath: sourceFile,
-            targetPath: targetFile,
-            installedFiles: { "do-later.md": sourceHash },
-          };
-        }
-      } else if (managed) {
-        console.log(`${cmdPrefix}up to date: ${commandName} (internal command)`);
-      }
-    }
-  } else if (options.dry) {
+  if (!isHarnessRepo && options.dry) {
     if (await pathExists(tuiSource)) {
       console.log(`Would copy ${tuiSource} to ${tuiTarget}`);
     }
@@ -467,7 +347,7 @@ export async function runSetup(
         console.log(`Would copy commands: ${userCommands.map((f) => f.fileName).join(", ")}`);
       }
     }
-  } else {
+  } else if (!isHarnessRepo) {
     if (await pathExists(tuiSource)) {
       await mkdir(paths.targetRoot, { recursive: true });
       await cp(tuiSource, tuiTarget);

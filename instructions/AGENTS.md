@@ -24,6 +24,7 @@
   `thread-routing`. Both selectors are optional. Capture the origin, preserve
   the requested relationship, and verify the handoff. Do not duplicate the
   delegated work or wait unless the user asks for results here.
+  Only `--child` and `--sibling` authorize routing, not unknown flags.
 - For a standalone `--notify` among the trailing flags, load `completion-focus`
   at the start to capture the origin, then focus it immediately before the
   final response. For delegation, handle it here and remove it from the prompt.
@@ -40,13 +41,12 @@
   full text as one argument (argument array or file), never in shell code. On a
   conflict, reread, redo the change, and save once more. Give a one-line
   receipt (line, goal ID or parent goal, owner) only after a successful save;
-  otherwise say it was not recorded and continue. With `--restate` or `--unsure`,
-  state the line and save once the direction is settled. With `--child` or
-  `--sibling`, record it here and drop `--goal` from the forwarded request. Only
-  the user moves goals between owners.
+  otherwise say it was not recorded and continue. If a modifier requires a
+  direction check, state the line and save once the direction is settled.
+  For delegation, record it here and drop `--goal` from the forwarded request.
+  Only the user moves goals between owners.
 - Quoted flags, code examples, a command's own `--goal` option, and requests to
-  document or change these conventions do not activate them. The exact supported routing flags are
-  `--child` and `--sibling`; do not treat an unknown flag as permission to spawn.
+  document or change these conventions do not activate them.
 
 ## Browser preference
 

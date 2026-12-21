@@ -1,6 +1,6 @@
 # Agent Harness
 
-Reusable agent skills, standing instructions, a child-thread composer, Side chats, a message navigator, thread search, spoiler blocks, goals owned
+Agent settings, reusable skills, standing instructions, a child-thread composer, Side chats, a message navigator, thread search, spoiler blocks, goals owned
 by PM threads, and a Decisions tab with product reviews and a Hierarchy view, shipped as one BB plugin. This is a distribution repository: maintaining it does not require
 installing its skills or preferences into this checkout.
 
@@ -12,14 +12,15 @@ Install the published version from `main`:
 bb plugin install git:https://github.com/Overload119/agent-harness.git@main
 ```
 
-For a new installation that follows tagged patches in the current release line:
+For a new installation that follows tagged patches in the 0.6 release line:
 
 ```sh
-bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.5.0'
+bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.6.0'
 ```
 
-This range accepts `0.5.x` releases starting at `0.5.0`; `@main` follows the latest commits, including
-unreleased work. An exact `@v0.5.0` install stays pinned. Existing `@main` users
+This range accepts `0.6.x` releases starting at `0.6.0`. A `@^0.5.0` installation
+stays on `0.5.x`. An exact `@v0.6.0` install stays pinned. `@main` follows the
+latest commits, including unreleased work. Existing `@main` users
 can keep their current source. See [CHANGELOG.md](CHANGELOG.md) for release and
 upgrade notes, and [RELEASING.md](RELEASING.md) for the publication process.
 
@@ -60,15 +61,13 @@ bb plugin update agent-harness
 Review and confirm the proposed update. BB follows the installed branch, builds
 and reloads a compatible version. Use `bb plugin source agent-harness` to check
 its resolved commit afterward. Git tags or exact commit installs are pinned;
-the same update command also works for Git release-range installs such as `@^0.5.0`.
+the same update command also works within a Git release range such as `@^0.6.0`.
 
-Updates keep the same plugin ID and BB-managed settings/storage. This release
-moves saved week-based goal text into Unowned goals, keeps the evidence sources
-and feature preferences, and pauses the old Goals brief automation once if it is
-the harness's own. It never deletes it; the plugin log says what happened. New
-child-composer preferences start with defaults until the first successful child
-creation; preferences from a separate plugin are not imported. Start a new agent
-session if it still lists old skills.
+Updates keep the same plugin ID, settings and BB-managed data. Version 0.6 adds
+agent settings to existing PM and Chief of Staff threads. It does not import
+Markdown notes. Review those notes and add shared facts to BB Memory with
+`bb memory add --scope project`. Reload existing agent sessions to pick up
+the new instructions and tools.
 
 Use update without uninstalling first. `bb plugin remove` deletes plugin settings,
 secrets and schedules; reinstalling an already-installed managed source is refused.
@@ -97,6 +96,24 @@ one. A PM reports progress with `bb agent-harness goals status`, and the `--goal
 request suffix adds a request to the right list. External code-host and Slack access is
 checked by a brief through existing agent tools; setup copies no credentials and
 imports no personal goal data. See [Goals and brief sources](plugin/goals/README.md).
+
+Right-click a `PM: …`, `PM Lead: …` or `Chief of Staff: …` thread and select
+**Agent settings…**. The BB project and the owning thread identify the agent,
+not its name or worktree. The plugin stores these settings in BB's database.
+A running session gets the new guidance when BB reloads it.
+
+- **Instructions** holds the standing guidance you write.
+- **Memory** shows lessons the agent can save without approval. Review the source
+  thread, edit a note, or forget it and its saved versions. The plugin keeps up
+  to 32 notes and 50 previous versions per agent. Forgetting a note does not
+  erase conversations. Use `bb memory` for facts shared across the project.
+- **Goals** opens the same editor as the Goals page, limited to this PM's list.
+  It appears only while that PM owns at least one goal.
+
+A PM's workers receive its guidance, notes and goals but do not get their own
+settings or the agent memory tool. Ordinary children of the Chief of Staff
+share its settings and can update its memory. Coders and Analysts remain
+workers, and a nested PM has its own settings. Forks do not inherit a profile.
 
 The **Decisions** tab lists the choices and finished UI work that wait on you,
 sorted by blocking and by goal. Agents record them with
@@ -129,9 +146,14 @@ sorted by blocking and by goal. Agents record them with
 | `spoiler` | Hide an answer behind a **Show answer** button and collect "Got it" / "Missed" marks. BB plugin only; not in the skills-only export. |
 
 The full plugin also ships the retained commit, review, verification, shipping,
-implementation-research, Mermaid, memory, and oneshot skills. `r-plan` replaces
+implementation-research, Mermaid, and oneshot skills. `r-plan` replaces
 the old plan/PRD pair. The loop runner, run-state helper, visualizer, and memory
 turn counter are removed.
+
+For shared durable notes, use BB's built-in Memory plugin (`bb memory`). Project
+memory follows the BB project across its local and remote worktrees on the
+same server. It is not a file in the checkout or private to one agent. Agent
+Harness does not provide a competing `memory` skill or import repository notes.
 
 `handoff` and `be-ambitious` are useful additions to the original four: they
 preserve context between sessions and improve a task's evidence and verification.
@@ -141,6 +163,23 @@ plugin does not install those commands or services. Mermaid rendering requires
 Bun; its rendering dependency is bundled. Thread routing and focus require
 a harness with the corresponding capabilities; the skills include BB instructions
 and report unsupported capabilities instead of silently changing the request.
+
+### Choose which skills BB adds
+
+Open **Settings → Installed plugins → Agent Harness**. All bundled skills
+are on by default. Turn off an individual **Skill:** switch to omit that skill.
+Turn off **Enable bundled skills** to omit them all without losing individual
+choices. For example, to omit `ah-review` from the CLI:
+
+```sh
+bb plugin config agent-harness set skill-ah-review false
+```
+
+Use `true` to restore it. BB applies the selection when it next builds the
+agent configuration. A busy environment can keep its old list until it restarts.
+Disabling a skill also removes the standing rule that loads it. This does not
+change other copies of the skill, existing conversations, panels, parent
+context, or independent preferences such as the browser and title rules.
 
 ### Standing instructions
 
@@ -368,8 +407,12 @@ Maintaining this distribution never requires applying its preferences to itself.
 `install.sh`, `bin/setup`, and `src/setup/` remain available for the older project
 bootstrap flow. They are separate from the primary BB installation and are not
 run by `bb plugin install` or `npx skills add`. They render skills into a destination
-project and retain the old OpenCode commands and optional memory CLI. They do not
-install the removed loop, run-state, visualizer, or memory counter.
+project and copy user-facing OpenCode commands. They no longer install a memory
+CLI or the internal `do-later` command. Upgrades remove the unmodified legacy
+memory instructions and managed skill, but leave existing notes and local edits
+alone. Review old notes before saving useful facts with
+`bb memory add --scope project`. Remove old untracked CLI copies manually if
+no longer needed.
 
 Use `bun run build:legacy` after editing that installer. Verify it from an isolated
 destination with the source checkout's `bin/setup --yes --overwrite`; do not run

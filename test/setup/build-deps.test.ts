@@ -1,52 +1,25 @@
 import { expect, test } from "bun:test";
-import { execSync } from "node:child_process";
-import os from "node:os";
+import { cp } from "node:fs/promises";
 import path from "node:path";
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { pathExists } from "../../src/setup/fs";
+import { createRepoFixture } from "../support/fixtures";
 
-const REPO_ROOT = path.resolve(import.meta.dir, "..", "..");
-
-async function createTargetRepo(prefix: string): Promise<string> {
-  const base = path.join(os.tmpdir(), ".agent-harness", REPO_ROOT.replace(/^\//, "").replace(/\//g, "-"));
-  await mkdir(base, { recursive: true });
-  return mkdtemp(path.join(base, prefix));
-}
-
-test("setup requires bun install before building harness CLIs", async () => {
-  const targetRoot = await createTargetRepo("ah-setup-bun-install-");
-
+test("bundled setup installs without a build step or a memory CLI", async () => {
+  const source = await createRepoFixture("ah-bundle-");
+  const target = await createRepoFixture("ah-destination-");
   try {
-    const installScriptPath = path.join(REPO_ROOT, "install.sh");
-    expect(await pathExists(installScriptPath)).toBe(true);
-
-    const binSetupPath = path.join(REPO_ROOT, "bin", "setup");
-    expect(await pathExists(binSetupPath)).toBe(true);
-
-    const scriptsBuildPath = path.join(REPO_ROOT, "scripts", "build.ts");
-    expect(await pathExists(scriptsBuildPath)).toBe(true);
-
-    const result = Bun.spawnSync({
-      cmd: ["bash", "-c", `${binSetupPath} --yes`],
-      cwd: targetRoot,
-      stdout: "pipe",
-      stderr: "pipe",
+    const root = path.resolve(import.meta.dir, "../..");
+    const setup = source.filePath("bin/setup");
+    await cp(path.join(root, "bin/setup"), setup);
+    await source.writeText("skills/ah-example/SKILL.md.liquid", "Sample {{ path }}");
+    const result = Bun.spawnSync([process.execPath, setup, "--yes", "--overwrite"], {
+      cwd: target.rootDir, stdout: "pipe", stderr: "pipe",
+      env: { ...process.env, HOME: target.rootDir, PATH: "" },
     });
-
-    const stderr = Buffer.from(result.stderr).toString("utf8");
-    const stdout = Buffer.from(result.stdout).toString("utf8");
-    const combinedOutput = stdout + stderr;
-
-    expect(result.exitCode).toBe(0), `Expected exit code 0 but got ${result.exitCode}. Output: ${combinedOutput}`;
-    expect(combinedOutput).toContain("building harness CLIs");
-    expect(combinedOutput).not.toContain("Could not resolve");
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(await Bun.file(target.filePath(".agents/skills/example/SKILL.md")).text()).toBe("Sample .agent-harness");
+    expect(await Bun.file(target.filePath(".agent-harness/bin/ah-memory")).exists()).toBe(false);
   } finally {
-    await rm(targetRoot, { force: true, recursive: true });
+    await source.cleanup();
+    await target.cleanup();
   }
 });
