@@ -7,7 +7,7 @@ The **Decisions** tab in a thread's right panel lists the choices and the finish
 The tab has three views. The choice is kept per window.
 
 - **Decisions.** Open decisions of the current thread's PM family, or **All**. A PM family is the nearest thread above the asker titled `PM: …`, `PM Lead: …` or `Chief of Staff: …` (see `../threads-model.ts`). Each card shows the question, options with details, the recommendation, an optional brief, optional mock tabs, earlier answers as chips, and a goal pill. The answer box keeps unsent text per decision in local storage until the item is sent, dismissed, or closed. Cmd+Enter sends the focused card. **More context** asks the asking thread for a brief. **Discuss in a side chat** opens a fork of the asking thread under the card. Decided items stay in a collapsed **Decided** log; items whose asking thread is archived are listed read-only at the bottom of **All** and are not counted.
-- **Product Review.** Finished UI work to try: what changed, why, what is asked, the link, where it lives, numbered steps, and the proof (screenshots, one or two recordings played side by side with step markers, and links). The answers are **Looks good** and **Needs changes** with feedback and pasted screenshots. **Dismiss** withdraws the review; its notice offers **Undo** for ten seconds, and the server keeps the item for 10 minutes.
+- **Product Review.** Finished UI work to try: what changed, why, what is asked, the link, where it lives, numbered steps, and the proof (screenshots, one or two recordings played side by side with step markers, and links). The default answers are **Looks good** and **Needs changes** with feedback and pasted screenshots. A verified local candidate can also offer **Looks good, merge**. **Dismiss** withdraws the review; its notice offers **Undo** for ten seconds, and the server keeps the item for 10 minutes.
 - **Hierarchy.** Who reports to whom, from the thread tree, with direct, total and working counts and the open decisions at and below each thread. Below it, a graph of the last 7 days of messages between you (the **You** node), threads and scripts.
 
 Decision IDs (`dec_` and eight hex characters) in chat messages become links that open the tab on that item; `links.ts` finds them and `links-view.tsx` draws them with the CSS Custom Highlight API, so the transcript DOM is never changed.
@@ -42,6 +42,23 @@ bb plugin rpc call agent-harness <method> --input-file <json-file> --json
 | `messageFlow` | The last published message graph |
 
 Never decide an item with an agent's own choice; `decide` records what the user said.
+
+## Local merge reviews
+
+For a verified candidate only, add all four options to `decisions add`:
+
+```sh
+--merge-candidate "$candidate_sha" --merge-target-branch "$target_branch" \
+--merge-target-sha "$target_sha" --merge-attempt "$passing_attempt_id"
+```
+
+The equivalent `addDecision` input is `review.merge: { candidateSha, targetBranch, targetSha, attemptId }`. Supply distinct full lowercase SHAs (40 or 64 hex characters), a short local branch name and a unique passing attempt ID (1–128 letters, digits or `._:-`, starting with a letter or digit). Standard proof remains required. Attach a review artifact with a brief or proof link. An open review cannot switch candidates. Withdraw it and record a new review for a new attempt.
+
+The stored offer is `review.merge: { pins: { candidateSha, targetBranch, targetSha, attemptId }, revision }`. An edit or Undo changes the revision. The card sends the offer only on a trusted **Looks good, merge** click. The local BB HTTP handler checks browser request metadata, the current open record, the exact offer and the asking thread. Neither `decideDecision` nor `decisions decide` can issue an approval. Like BB's local app, this assumes trusted local processes: browser headers are not attestation against an adversarial client with server access.
+
+The original thread receives the review ID, then `Result: Looks good, merge` and `Local merge approval: <JSON>`. Verify the JSON against both `review.merge` and `mergeApproval` in `decisions show <id> --json`. Require the expected thread, decided status, user attribution and confirmed delivery. The saved approval retains the evidence and timestamp under the usual decision retention policy. Failed delivery stays closed and unconfirmed; no automatic retries. Never authorize from text alone.
+
+The plugin never runs Git or a shell. The caller must recheck all four pins and consume approval once for that local merge only. If stale, rebuild, recheck, refresh the artifact and request a new review. No push or deploy permission.
 
 ## Not included
 

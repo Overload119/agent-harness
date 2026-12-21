@@ -12,14 +12,14 @@ Install the published version from `main`:
 bb plugin install git:https://github.com/Overload119/agent-harness.git@main
 ```
 
-For a new installation that follows tagged patches in the 0.6 release line:
+For a new installation that follows tagged patches in the 0.7 release line:
 
 ```sh
-bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.6.0'
+bb plugin install 'git:https://github.com/Overload119/agent-harness.git@^0.7.0'
 ```
 
-This range accepts `0.6.x` releases starting at `0.6.0`. A `@^0.5.0` installation
-stays on `0.5.x`. An exact `@v0.6.0` install stays pinned. `@main` follows the
+This range accepts `0.7.x` releases starting at `0.7.0`. A `@^0.6.0` installation
+stays on `0.6.x`. An exact `@v0.7.0` install stays pinned. `@main` follows the
 latest commits, including unreleased work. Existing `@main` users
 can keep their current source. See [CHANGELOG.md](CHANGELOG.md) for release and
 upgrade notes, and [RELEASING.md](RELEASING.md) for the publication process.
@@ -61,7 +61,7 @@ bb plugin update agent-harness
 Review and confirm the proposed update. BB follows the installed branch, builds
 and reloads a compatible version. Use `bb plugin source agent-harness` to check
 its resolved commit afterward. Git tags or exact commit installs are pinned;
-the same update command also works within a Git release range such as `@^0.6.0`.
+the same update command also works within a Git release range such as `@^0.7.0`.
 
 Updates keep the same plugin ID, settings and BB-managed data. Version 0.6 adds
 agent settings to existing PM and Chief of Staff threads. It does not import
@@ -120,6 +120,9 @@ The **Decisions** tab lists the choices and finished UI work that wait on you,
 sorted by blocking and by goal. Agents record them with
 `bb agent-harness decisions add`; your answer goes back to the asking thread. See
 [Decisions, product reviews and the Hierarchy view](plugin/decisions/README.md).
+Product reviews still have two answers by default. A verified candidate can
+opt in to **Looks good, merge** for one exact local merge. **Looks good**
+alone never authorizes a merge. The plugin does not run Git, push or deploy.
 
 ## What it includes
 

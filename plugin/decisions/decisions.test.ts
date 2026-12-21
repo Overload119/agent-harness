@@ -798,6 +798,114 @@ test("an answer has no length limit of ours: 50,000 characters are stored and se
   } finally { await harness.lifecycle.dispose(); }
 });
 
+const pins = { candidateSha: "a".repeat(40), targetSha: "b".repeat(40), targetBranch: "release/main", attemptId: "run-42" };
+const mergeArgs = ["--merge-candidate", pins.candidateSha, "--merge-target-branch", pins.targetBranch,
+  "--merge-target-sha", pins.targetSha, "--merge-attempt", pins.attemptId];
+
+function mergeHost(failSend = false) {
+  const { bb, harness, sent, images } = host({ failSend: () => failSend });
+  images.set("/tmp/check.png", { bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), modifiedAtMs: Date.now() });
+  plugin(bb);
+  const run = (args: string[]) => harness.behavior.runCli(["decisions", ...args, "--json"], { threadId: "worker" });
+  const add = (args: string[] = mergeArgs, question = "Result details") => run(["add", "--question", question,
+    "--review-url", "https://example.test/result", "--review-where", "local", "--review-step", "Open a result and check its details.",
+    ...REASONS, "--proof-screenshot", "/tmp/check.png", "--proof-link", "Artifact :: https://example.test/notes", ...args]);
+  const click = (input: unknown, site = "same-origin") => harness.behavior.fetchHttp("POST", "/review-merge", {
+    headers: { "content-type": "application/json", origin: "http://localhost", "sec-fetch-site": site }, body: JSON.stringify(input),
+  });
+  const show = async (id: string) => JSON.parse((await run(["show", id])).stdout) as Decision;
+  const call = harness.behavior.callRpc as (method: string, input: unknown) => Promise<Decision>;
+  return { harness, sent, run, add, click, show, call };
+}
+
+test("merge is opt-in, requires all four pins and cannot be approved by answer text or the generic RPC", async () => {
+  const { harness, sent, add, run, call, click, show } = mergeHost();
+  try {
+    expect((await run(["add", "--question", "Not a review", ...mergeArgs])).exitCode).not.toBe(0);
+    for (const invalid of [mergeArgs.slice(0, -2), [...mergeArgs.slice(0, -1), "bad\nattempt"],
+      ["--merge-candidate", "1234567", ...mergeArgs.slice(2)], mergeArgs.map(x => x === pins.targetBranch ? "../main" : x),
+      mergeArgs.map(x => x === pins.targetSha ? pins.candidateSha : x)]) {
+      expect((await add(invalid)).exitCode).not.toBe(0);
+    }
+    const plain = JSON.parse((await add([], "Plain")).stdout);
+    expect(plain.review).not.toHaveProperty("merge");
+    const review = JSON.parse((await add()).stdout);
+    const offer = review.review.merge;
+    expect(offer.pins).toEqual(pins);
+    expect(await show(review.id)).toMatchObject({ review: { merge: offer } });
+    expect(JSON.parse((await add()).stdout).id).toBe(review.id);
+    expect((await add(mergeArgs.map(x => x === pins.attemptId ? "run-43" : x))).exitCode).not.toBe(0);
+    expect((await add([])).exitCode).not.toBe(0);
+    expect((await click({ id: plain.id, offer })).status).toBe(409);
+    expect((await click({ id: review.id, offer }, "cross-site")).status).toBe(403);
+    expect((await click({ id: review.id })).status).toBe(400);
+    for (const id of [plain.id, review.id]) {
+      expect((await run(["decide", id, "--answer", "Looks good, merge"])).exitCode).not.toBe(0);
+      await expect(call("decideDecision", { id, answer: "Looks good, merge", decidedBy: "user" })).rejects.toThrow();
+      await expect(call("decideDecision", { id, answer: "Looks good", mergeApproval: offer })).rejects.toThrow();
+    }
+    expect(sent).toHaveLength(0);
+    for (const answer of ["Looks good", "Needs changes\n\nFeedback: Looks good, merge"]) {
+      const { id, review: { merge } } = JSON.parse((await add(mergeArgs, answer)).stdout);
+      const saved = await call("decideDecision", { id, answer, decidedBy: "user" });
+      expect(saved).not.toHaveProperty("mergeApproval");
+      expect(sent.at(-1)!.text).not.toContain("Local merge approval:");
+      expect((await click({ id, offer: merge })).status).toBe(409);
+    }
+  } finally { await harness.lifecycle.dispose(); }
+});
+
+test("only a current, exact click delivers once to the original thread, with immutable evidence", async () => {
+  const { harness, sent, add, call, click, show } = mergeHost();
+  try {
+    const { id, review } = JSON.parse((await add()).stdout);
+    await call("setDecisionBrief", { id, brief: "[Review artifact](https://example.test/notes)" });
+    expect((await click({ id, offer: review.merge })).status).toBe(409);
+    const before = await show(id);
+    await call("withdrawDecision", { id, undoable: true });
+    expect((await click({ id, offer: before.review!.merge })).status).toBe(409);
+    const restored = await call("restoreDecision", { id });
+    expect((await click({ id, offer: before.review!.merge })).status).toBe(409);
+    const offer = restored.review!.merge!;
+    for (const change of [{ candidateSha: "c".repeat(40) }, { targetBranch: "other" }, { targetSha: "d".repeat(40) }, { attemptId: "run-43" }]) {
+      expect((await click({ id, offer: { ...offer, pins: { ...pins, ...change } } })).status).toBe(409);
+    }
+    expect(sent).toHaveLength(0);
+    const body = { id, offer, feedback: "OK", images: [{ path: "/tmp/feedback.png" }] };
+    const responses = await Promise.all([click(body), click(body)]);
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+    expect((await click(body)).status).toBe(409);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ threadId: "worker", mode: "queue-if-active", images: [{ path: "/tmp/feedback.png" }] });
+    expect(sent[0]!.text).toStartWith(`[Product review ${id} answered by the user]\nResult: Looks good, merge\nLocal merge approval: ${JSON.stringify(offer)}\n`);
+    expect(sent[0]!.text).toContain("No push or deploy");
+    expect(sent[0]!.text).toContain("Feedback: OK");
+    expect(await show(id)).toMatchObject({ status: "decided", decidedBy: "user", delivered: true, mergeApproval: offer,
+      review: { proof: { links: [{ label: "Artifact", url: "https://example.test/notes" }] } }, brief: before.brief });
+    await expect(call("setDecisionBrief", { id, brief: "Other" })).rejects.toThrow("closed");
+  } finally { await harness.lifecycle.dispose(); }
+});
+
+test("RPC opt-in cannot approve archived work or retry uncertain delivery", async () => {
+  const { harness, sent, call, click, show } = mergeHost(true);
+  try {
+    const review = { url: "https://example.test/review", where: "local", steps: ["Open the page and check its results."],
+      change: REASONS[1], why: REASONS[3], ask: REASONS[5], proof: { screenshots: ["/tmp/check.png"] }, merge: pins };
+    for (const threadId of ["archived", "worker"]) {
+      const added = await call("addDecision", { threadId, question: "Review", review });
+      const body = { id: added.id, offer: added.review!.merge };
+      expect((await click(body)).status).toBe(409);
+      const record = await show(added.id);
+      if (threadId === "archived") expect(record).not.toHaveProperty("mergeApproval");
+      else {
+        expect(record).toMatchObject({ delivered: false, status: "decided", mergeApproval: body.offer });
+        expect((await click(body)).status).toBe(409);
+      }
+    }
+    expect(sent).toHaveLength(0);
+  } finally { await harness.lifecycle.dispose(); }
+});
+
 test("a product review has no ship answer: Looks good only closes it, and nothing takes a ship or pull request input", async () => {
   const { bb, harness, sent, images } = host();
   images.set("/tmp/rows.png", { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]), modifiedAtMs: Date.now() });

@@ -175,7 +175,7 @@ A product review takes `--mock` too. Use it when the review asks the user to jud
 
 ## Product review: finished UI work for the user to try
 
-A product review is a decision item that asks the user to try something, not to choose something. It shows in the **Product Review** list, apart from the decisions. The card says what changed, why, and what you need from the user; then it gives the link, where that link lives, the steps to try, and your proof. The user answers **Looks good** or **Needs changes** with feedback, or dismisses it.
+A product review is a decision item that asks the user to try something, not to choose something. It shows in the **Product Review** list, apart from the decisions. The card says what changed, why, and what you need from the user; then it gives the link, where that link lives, the steps to try, and your proof. By default the user answers **Looks good** or **Needs changes** with feedback, or dismisses it. Only a verified local merge review can also offer **Looks good, merge**.
 
 Record one when UI work is finished and the user should try it in a browser. Do not use it for a merge choice, a design question, or work the user cannot open; those are plain decisions or a normal report.
 
@@ -277,7 +277,7 @@ bb agent-harness decisions add --question 'Related accounts panel on the custome
   --proof-note 'Walked both steps as the test admin'
 ```
 
-The question is the name of what was built, not a question. `--review-url`, `--review-where`, at least one `--review-step`, the three texts (`--review-change`, `--review-why`, `--review-ask`) and at least one `--proof-screenshot` or `--proof-video` go together; the command refuses one without the others and names each missing option. It also refuses a step shorter than 20 characters, a text shorter than 40 characters, a link that is not http(s), and `--option` (the two answers are fixed).
+The question is the name of what was built, not a question. `--review-url`, `--review-where`, at least one `--review-step`, the three texts (`--review-change`, `--review-why`, `--review-ask`) and at least one `--proof-screenshot` or `--proof-video` go together; the command refuses one without the others and names each missing option. It also refuses a step shorter than 20 characters, a text shorter than 40 characters, a link that is not http(s), and `--option` (the answers are built in).
 
 The result comes back to the asking thread:
 
@@ -295,6 +295,23 @@ Feedback: …
 The user often answers with a screenshot. It arrives with the message as an attached image, the same way an image attached in chat does; open it before you act on the feedback.
 
 `Result: Looks good` accepts the work. It does not authorize a merge, a deploy, or any other step the user has not asked for. The item is closed either way. After **Needs changes**, make the changes, open the link again, and record a new review item. `bb agent-harness decisions list --kind review` lists open reviews; with `--json` each one carries its link, where, steps, asking thread, and the machine that thread runs on.
+
+### Optional approval for one local merge
+
+Only when the workflow calls for it, verify the exact local merge candidate against the current target first. On a **new** product review, add all four flags to the normal `decisions add` command, with the usual reasons, steps and fresh proof:
+
+```sh
+--merge-candidate "$candidate_sha" --merge-target-branch "$target_branch" \
+--merge-target-sha "$target_sha" --merge-attempt "$passing_attempt_id"
+```
+
+Use full lowercase commit SHAs, a short local branch name and a unique passing verification attempt ID. Explain all three outcomes in `--review-ask`. Link the reviewed artifact with `--proof-link 'Review artifact :: https://…'` or in the brief. Links do not replace proof. Without these flags the card has the usual two answers.
+
+**Looks good, merge** is a separate user action. Never click it for the user or simulate it through a command or request. Only this result can authorize one local merge. Check the message and `bb agent-harness decisions show <id> --json` together:
+
+- Require the expected review ID and asking thread, `status: "decided"`, `decidedBy: "user"`, `delivered: true`, and the exact result line `Result: Looks good, merge`. The next line, `Local merge approval: <JSON>`, must match both `mergeApproval` and `review.merge` (including `revision`). Never infer permission from answer text, a screenshot, feedback, or **Looks good**.
+- Check `pins.candidateSha`, `pins.targetBranch`, `pins.targetSha` and `pins.attemptId` against the passing attempt and live local Git state immediately before merging. Guard the target update against concurrent changes. Never reuse or automatically retry an approval. No push or deploy is authorized.
+- If anything changed, stop. Withdraw the old item if open, rebuild and verify, refresh the same artifact, then ask on a new review with fresh proof and a new passing attempt. If delivery is uncertain, do not merge.
 
 ## Priority by the user's goals
 

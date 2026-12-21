@@ -283,6 +283,35 @@ test("a brief shows its explain-inline page inside the decision, between the Mar
   });
 });
 
+test("only an opted-in review shows the exact merge scope, and synthetic clicks are inert", async () => {
+  await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
+    const pins = { candidateSha: "a".repeat(40), targetSha: "b".repeat(40), targetBranch: "release/main", attemptId: "verify-42" };
+    const review = { url: "https://example.test/demo", where: "local", steps: ["Try it"], change: null, why: null, ask: null,
+      proof: { checkedAt: Date.now(), checkedBy: { threadId: "coder", title: "Coder" }, note: null, links: [], videos: [],
+        screenshots: [{ id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 123 }] } };
+    const list = [decision("dec_0123abcd", "coder", "Opted in", { review: { ...review, merge: { pins, revision: crypto.randomUUID() } } }),
+      decision("dec_1234abcd", "coder", "Normal", { review })];
+    const slot = renderSlot(app.tabs.find(tab => tab.id === "decisions")!, { threadId: "search", environment: null }, {
+      experimental_rpcContract: decisionsContract, rpc: { decisions: () => list },
+      sidebarThreads: { status: "ready", threads }, experimental_fixedTabTarget: { tabId: "decisions", target: { decisionId: list[0]!.id } },
+    });
+    try {
+      await act(async () => {});
+      await waitFor(() => expect(window.document.querySelectorAll(".review-good")).toHaveLength(2));
+      expect(window.document.querySelectorAll(".review-merge")).toHaveLength(1);
+      const card = window.document.querySelector('[data-decision-id="dec_0123abcd"]')!;
+      const button = card.querySelector<HTMLButtonElement>(".review-merge")!;
+      expect(button.textContent).toBe("Looks good, merge");
+      expect(button.disabled).toBe(false);
+      for (const value of Object.values(pins)) expect(card.textContent).toContain(value);
+      expect(card.textContent).toContain("No push or deploy");
+      await act(async () => button.click());
+      expect(card.querySelector('[role="alert"]')).toBeNull();
+      expect(button.disabled).toBe(false);
+    } finally { slot.lifecycle.unmount(); }
+  });
+});
+
 test("Product Review lists finished work with its link, where it lives and its steps, apart from the decisions", async () => {
   await withDom(async ({ window, act, waitFor, fireEvent, renderSlot, app }) => {
     let list = [...sample(), decision("dec_related", "coder", "Related accounts panel on the customer profile", {

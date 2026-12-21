@@ -2,7 +2,7 @@ import { cliCommand, PluginCliError, type BbPluginApi, type PluginCliCommand } f
 import { formatIdle, isPmTitle } from "../threads-model";
 import { BRIEF_MAX, byUrgency, DECISIONS_TAG, decisionSchema, decisionsContract, PROOF_LINKS_MAX, PROOF_MAX_AGE_MS, PROOF_SCREENSHOT_MAX_BYTES, PROOF_SCREENSHOTS_MAX,
   PROOF_VIDEO_MAX_BYTES, PROOF_VIDEOS_MAX, EARLIER_MAX, MOCKS_MAX, REVIEW_REASON_MAX, REVIEW_REASON_MIN, REVIEW_REASONS, REVIEW_STEP_MIN, REVIEW_STEPS_MAX,
-  type Decision, type ListedDecision } from "./contract";
+  MERGE_RESULT, MERGE_ROUTE, mergeClick, type MergeOffer, type MergePins, type Decision, type ListedDecision } from "./contract";
 import { proofStore } from "./proof-store";
 import { pageStore } from "./page-store";
 import { newQuestion } from "../questions";
@@ -10,6 +10,9 @@ import { briefPageFiles } from "./brief-pages";
 import { pageFileError } from "../pages/segments";
 import { readStoragePage } from "../pages/storage";
 import { effectiveGoal, goalStore, type OwnedGoal } from "./goals";
+
+const samePins = (a: MergePins, b: MergePins) => a.candidateSha === b.candidateSha && a.targetSha === b.targetSha &&
+  a.targetBranch === b.targetBranch && a.attemptId === b.attemptId;
 
 const PREFIX = "decision:";
 /** One item dismissed from its card, kept so Undo can put it back: `decision-held:<decision id>`. */
@@ -31,7 +34,14 @@ const DECIDED_KEPT = 200;
 const DECIDED_LISTED = 50;
 
 /** What the asking thread receives. The first line names the decision so the agent can match it. */
-export function answerMessage(decision: Pick<Decision, "id" | "question" | "review">, answer: string, decidedBy: "user" | "agent") {
+export function answerMessage(decision: Pick<Decision, "id" | "question" | "review" | "mergeApproval">, answer: string, decidedBy: "user" | "agent") {
+  if (decision.review && decision.mergeApproval) {
+    return `[Product review ${decision.id} answered by the user]\nResult: ${MERGE_RESULT}\n` +
+      `Local merge approval: ${JSON.stringify(decision.mergeApproval)}\n` +
+      "Check the delivered mergeApproval record and recheck all four pins before one local merge. " +
+      "If stale, stop and request fresh review. No push or deploy.\n" +
+      `Reviewed: ${decision.question}\nLink: ${decision.review.url}${answer.slice(MERGE_RESULT.length)}`;
+  }
   if (decision.review) {
     return `[Product review ${decision.id} ${decidedBy === "user" ? "answered by the user" : "recorded by an agent"}]\n` +
       `Reviewed: ${decision.question}\nLink: ${decision.review.url}\nResult: ${answer}\n\n` +
@@ -106,8 +116,20 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     return parsed.success ? [parsed.data] : [];
   }))).flat();
   // One key per decision, so writes to different decisions never overwrite each other.
-  const save = async (decision: Decision) => { await bb.storage.kv.set(key(decision.id), decision); return decision; };
-  const sending = new Set<string>();
+  const save = async (decision: Decision, creating = false) => {
+    if (!creating && decision.status === "open" && decision.review?.merge) {
+      decision.review.merge.revision = crypto.randomUUID();
+    }
+    await bb.storage.kv.set(key(decision.id), decision);
+    return decision;
+  };
+  // A late brief edit, dismissal or parallel answer must not overwrite a consumed approval.
+  const writing = new Set<string>();
+  async function exclusive<T>(key: string, run: () => Promise<T>) {
+    if (writing.has(key)) throw new Error("This review is already being updated. Refresh the card.");
+    writing.add(key);
+    try { return await run(); } finally { writing.delete(key); }
+  }
   const goals = goalStore(readGoals);
   /** The goal a decision is tagged with must exist, so a typo cannot hide the PM's goals. */
   async function requireGoal(goalId: string) {
@@ -287,6 +309,84 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     return cache.get(threadId)!;
   }
 
+  type Answer = { id: string; answer: string; decidedBy?: "user" | "agent"; notify?: boolean;
+    images?: { path: string; name?: string; sourceProjectId?: string }[] };
+  async function recordAnswer({ id, answer, decidedBy = "agent", notify = true, images = [] }: Answer, offer?: MergeOffer) {
+    const decision = await required(id);
+    answer = answer.trim();
+    const current = decision.review?.merge;
+    if (offer) {
+      if (!current || !decision.review?.proof || decision.status !== "open" ||
+        current.revision !== offer.revision || !samePins(current.pins, offer.pins)) {
+        throw new Error("This merge review is unavailable or has changed. Reopen the current review.");
+      }
+    } else if (decision.review && /^Looks good, merge(?:\s|$)/i.test(answer)) {
+      throw new Error("Only the merge button on a verified product review can approve a merge.");
+    }
+    // The images go with the message. The stored answer says how many there were, since the log keeps only text.
+    if (images.length) {
+      if (!notify) throw new Error("Images can only be sent with the answer; this answer is recorded without sending.");
+      answer += `\n\n(${images.length} ${images.length === 1 ? "image" : "images"} attached)`;
+    }
+    if (decision.status === "decided") {
+      // A repeated call with the same answer is a retry; the asker was already told.
+      if (decision.answer === answer) return decision;
+      throw new Error(`Decision ${id} is already decided: ${excerpt(decision.answer ?? "")}`);
+    }
+    if (notify) {
+      const asker = await bb.sdk.threads.get({ threadId: decision.threadId });
+      if (offer && (asker.archivedAt != null || asker.deletedAt != null)) throw new Error("A closed thread cannot receive merge approval.");
+      if (asker.archivedAt != null) throw new Error("The asking thread is archived, so the answer cannot be sent. Record it without sending (notify: false, or --no-notify).");
+    }
+    const record: Decision = { ...decision, ...(offer ? { mergeApproval: current } : {}), status: "decided", answer, decidedBy, delivered: notify ? false : null, decidedAt: Date.now() };
+    // Refuse a record BB cannot store before anything is saved or sent, so the answer is never cut and the decision stays open.
+    const over = recordBytes(record) - DECISION_RECORD_MAX_BYTES;
+    if (over > 0) {
+      throw new Error(`The answer is too long to store: it is ${answer.length.toLocaleString("en-US")} characters, and BB keeps at most ${DECISION_RECORD_MAX_BYTES.toLocaleString("en-US")} bytes ` +
+        `for one decision with its answer. Shorten it by about ${over.toLocaleString("en-US")} bytes, or put the long part in a file and name the file. Nothing was sent.`);
+    }
+    // Persist before dispatch: a lost response must never send the answer twice.
+    const decided = await save(record);
+    if (!notify) { changed(); return decided; }
+    try {
+      await bb.sdk.threads.send({ threadId: decision.threadId, mode: "queue-if-active",
+        input: [{ type: "text", text: answerMessage(record, answer, decidedBy), mentions: [] },
+          // The same input part BB sends for an image attached in chat, so the agent can open it on whichever machine it runs.
+          ...images.map(image => ({ type: "localImage" as const, path: image.path, ...(image.sourceProjectId ? { sourceProjectId: image.sourceProjectId } : {}) }))] });
+    } catch (cause) {
+      // A merge message may have reached the thread before a transport failure.
+      // Keep the consumed approval closed and undelivered. Never send it again.
+      if (!offer) await save(decision);
+      changed();
+      if (offer) throw new Error("Merge approval delivery is uncertain. This review is closed. Check the record; do not retry.");
+      throw new Error(`Could not send the answer to the asking thread: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+    const delivered = await save({ ...decided, delivered: true });
+    const stale = (await all()).filter(item => item.status === "decided").sort((a, b) => (b.decidedAt ?? 0) - (a.decidedAt ?? 0)).slice(DECIDED_KEPT);
+    await Promise.all(stale.map(item => remove(item.id)));
+    changed();
+    return delivered;
+  }
+
+  // RPC clients include the agent CLI. Keep approval out of the general RPC and
+  // accept only a same-origin browser POST from the review button.
+  bb.http.route("POST", MERGE_ROUTE, async context => {
+    const origin = context.req.header("origin");
+    if (context.req.header("sec-fetch-site") !== "same-origin" || !origin || origin === "null") {
+      return context.json({ error: "Open this review in BB." }, 403);
+    }
+    const click = mergeClick.safeParse(await context.req.json().catch(() => null));
+    if (!click.success) return context.json({ error: "Invalid merge review." }, 400);
+    const { id, offer, feedback, images } = click.data;
+    const answer = feedback?.trim() ? `${MERGE_RESULT}\n\nFeedback: ${feedback.trim()}` : MERGE_RESULT;
+    try {
+      const saved = await exclusive(id, () => recordAnswer({ id, answer, decidedBy: "user", images }, offer));
+      return context.json({ delivered: saved.delivered });
+    } catch (cause) {
+      return context.json({ error: cause instanceof Error ? cause.message : "Could not send approval." }, 409);
+    }
+  });
+
   const handlers = {
     decisions: async ({ status = "open", pmThreadId, threadId, kind, id }: { status?: "open" | "decided" | "all"; pmThreadId?: string; threadId?: string; kind?: "decision" | "review"; id?: string }) => {
       const machines = new Map<string, Promise<{ hostId: string | null; hostName: string | null }>>();
@@ -316,17 +416,23 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     },
     addDecision: async (input: { threadId: string; question: string; context?: string | null; options?: { label: string; detail?: string | null }[];
       recommendation?: string | null; blocking?: boolean; brief?: string | null; pagesThreadId?: string | null; mocks?: MockTab[];
-      review?: { url: string; where: string; steps: string[]; proof: ProofInput; change: string; why: string; ask: string } | null;
+      review?: { url: string; where: string; steps: string[]; proof: ProofInput; change: string; why: string; ask: string; merge?: MergePins } | null;
       goal?: string | null; earlier?: string[] }) => {
-      // A review has two fixed answers, so it takes no options of its own.
-      if (input.review && input.options?.length) throw new Error("A product review has the fixed answers Looks good and Needs changes; do not pass options.");
+      // Review actions are built in; callers cannot supply arbitrary options.
+      if (input.review && input.options?.length) throw new Error("A product review has fixed answers; do not pass options.");
       await bb.sdk.threads.get({ threadId: input.threadId });
       const question = input.question.trim();
       const brief = input.brief?.trim() || null;
       // An agent that retries must not create a second copy of the same open question.
       const existing = (await all()).find(decision => decision.status === "open" && decision.threadId === input.threadId &&
         decision.question.toLowerCase() === question.toLowerCase());
-      if (existing) return existing;
+      if (existing) {
+        const old = existing.review?.merge?.pins, next = input.review?.merge;
+        if ((old || next) && (!old || !next || !samePins(old, next))) {
+          throw new Error(`Review ${existing.id} has different merge terms. Withdraw it before recording a new candidate.`);
+        }
+        return existing;
+      }
       const briefPages = brief ? await readBriefPages(brief, input.pagesThreadId ?? input.threadId) : [];
       const mocks = await readMocks(input.mocks ?? [], input.pagesThreadId ?? input.threadId);
       // A review is recorded only with proof that its steps were walked. A bad screenshot fails here, before anything is saved.
@@ -343,64 +449,17 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
         status: "open", answer: null, decidedBy: null, delivered: null, createdAt: Date.now(), decidedAt: null,
         brief, briefAt: brief ? Date.now() : null, briefPages: await savePages(id, briefPages), contextRequestedAt: null, discussionThreadId: null,
         review: input.review ? { url: input.review.url.trim(), where: input.review.where.trim(),
+          ...(input.review.merge ? { merge: { pins: input.review.merge, revision: crypto.randomUUID() } } : {}),
           // The card numbers the steps, so a number the agent typed is dropped.
           steps: input.review.steps.map(step => step.trim().replace(/^(?:\d+[.)]|[-*•])\s+/, "")),
           proof: proof && { checkedAt: proof.checkedAt, checkedBy: proof.checkedBy, note: proof.note, screenshots: proofs.put(id, proof.screenshots), videos: storeVideos(id, proof.videos), links: proof.links },
           change: input.review.change.trim(), why: input.review.why.trim(), ask: input.review.ask.trim() } : null,
         goalOverride, mocks: await saveMocks(id, mocks), earlier,
-      }).catch(async cause => { await remove(id); throw cause; });
+      }, true).catch(async cause => { await remove(id); throw cause; });
       changed();
       return decision;
     },
-    decideDecision: async ({ id, answer, decidedBy = "agent", notify = true, images = [] }: { id: string; answer: string; decidedBy?: "user" | "agent"; notify?: boolean;
-      images?: { path: string; name?: string; sourceProjectId?: string }[] }) => {
-      const decision = await required(id);
-      answer = answer.trim();
-      // The images go with the message. The stored answer says how many there were, since the log keeps only text.
-      if (images.length) {
-        if (!notify) throw new Error("Images can only be sent with the answer; this answer is recorded without sending.");
-        answer += `\n\n(${images.length} ${images.length === 1 ? "image" : "images"} attached)`;
-      }
-      if (decision.status === "decided") {
-        // A repeated call with the same answer is a retry; the asker was already told.
-        if (decision.answer === answer) return decision;
-        throw new Error(`Decision ${id} is already decided: ${excerpt(decision.answer ?? "")}`);
-      }
-      if (sending.has(id)) throw new Error(`Decision ${id} is already being answered.`);
-      sending.add(id);
-      try {
-        if (notify) {
-          const asker = await bb.sdk.threads.get({ threadId: decision.threadId });
-          if (asker.archivedAt != null) throw new Error("The asking thread is archived, so the answer cannot be sent. Record it without sending (notify: false, or --no-notify).");
-        }
-        const record: Decision = { ...decision, status: "decided", answer, decidedBy, delivered: notify ? false : null, decidedAt: Date.now() };
-        // Refuse a record BB cannot store before anything is saved or sent, so the answer is never cut and the decision stays open.
-        const over = recordBytes(record) - DECISION_RECORD_MAX_BYTES;
-        if (over > 0) {
-          throw new Error(`The answer is too long to store: it is ${answer.length.toLocaleString("en-US")} characters, and BB keeps at most ${DECISION_RECORD_MAX_BYTES.toLocaleString("en-US")} bytes ` +
-            `for one decision with its answer. Shorten it by about ${over.toLocaleString("en-US")} bytes, or put the long part in a file and name the file. Nothing was sent.`);
-        }
-        // Persist before dispatch: a lost response must never send the answer twice.
-        const decided = await save(record);
-        if (!notify) { changed(); return decided; }
-        try {
-          await bb.sdk.threads.send({ threadId: decision.threadId, mode: "queue-if-active",
-            input: [{ type: "text", text: answerMessage(decision, answer, decidedBy), mentions: [] },
-              // The same input part BB sends for an image attached in chat, so the agent can open it on whichever machine it runs.
-              ...images.map(image => ({ type: "localImage" as const, path: image.path, ...(image.sourceProjectId ? { sourceProjectId: image.sourceProjectId } : {}) }))] });
-        } catch (cause) {
-          // The asker never heard the answer, so the decision is still open.
-          await save(decision);
-          changed();
-          throw new Error(`Could not send the answer to the asking thread: ${cause instanceof Error ? cause.message : String(cause)}`);
-        }
-        const delivered = await save({ ...decided, delivered: true });
-        const stale = (await all()).filter(item => item.status === "decided").sort((a, b) => (b.decidedAt ?? 0) - (a.decidedAt ?? 0)).slice(DECIDED_KEPT);
-        await Promise.all(stale.map(item => remove(item.id)));
-        changed();
-        return delivered;
-      } finally { sending.delete(id); }
-    },
+    decideDecision: (input: Answer) => recordAnswer(input),
     setDecisionBrief: async ({ id, brief, pagesThreadId }: { id: string; brief: string; pagesThreadId?: string | null }) => {
       const decision = await required(id);
       const copied = await readBriefPages(brief.trim(), pagesThreadId ?? decision.threadId);
@@ -503,7 +562,24 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
       return decision;
     },
   };
-  return handlers;
+  // Check the current record inside the lock. This also covers a click while
+  // proof is being copied, and a new revision after Undo.
+  function write<T extends { id: string }, R>(action: (input: T) => Promise<R>) {
+    return (input: T) => exclusive(input.id, async () => {
+      if ((await read(input.id))?.mergeApproval) throw new Error("This merge review is already closed.");
+      return action(input);
+    });
+  }
+  return {
+    ...handlers,
+    addDecision: (input: Parameters<typeof handlers.addDecision>[0]) =>
+      exclusive(JSON.stringify([input.threadId, input.question.trim().toLowerCase()]), () => handlers.addDecision(input)),
+    decideDecision: write(handlers.decideDecision), setDecisionBrief: write(handlers.setDecisionBrief),
+    setDecisionMocks: write(handlers.setDecisionMocks), setReviewDetails: write(handlers.setReviewDetails),
+    requestDecisionContext: write(handlers.requestDecisionContext), discussDecision: write(handlers.discussDecision),
+    linkEarlierDecisions: write(handlers.linkEarlierDecisions), tagDecisionGoal: write(handlers.tagDecisionGoal),
+    withdrawDecision: write(handlers.withdrawDecision), restoreDecision: write(handlers.restoreDecision),
+  };
 }
 export type DecisionHandlers = ReturnType<typeof createHandlers>;
 
@@ -527,7 +603,9 @@ function describe(decision: ListedDecision, now: number, fullAnswer = false) {
   if (decision.review) {
     lines.push(`  link: ${decision.review.url}`, `  where: ${decision.review.where}`);
     decision.review.steps.forEach((step, index) => lines.push(`  step ${index + 1}: ${step}`));
-    const { proof, change, why, ask } = decision.review;
+    const { proof, change, why, ask, merge } = decision.review;
+    if (merge) lines.push(`  local merge candidate: ${JSON.stringify(merge.pins)}`);
+    if (decision.mergeApproval) lines.push(`  local merge approval${decision.delivered ? "" : " (delivery unconfirmed; do not merge)"}: ${JSON.stringify(decision.mergeApproval)}`);
     if (change) lines.push(`  what changed: ${change}`);
     if (why) lines.push(`  why: ${why}`);
     if (ask) lines.push(`  needed from the user: ${ask}`);
@@ -659,6 +737,10 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
         "review-change": reasonOption("change", ["what-changed", "change"], true),
         "review-why": reasonOption("why", ["why"], true),
         "review-ask": reasonOption("ask", ["need", "review-need"], true),
+        "merge-candidate": { type: "string", description: "Opt in to Looks good, merge: full verified local candidate SHA. Supply all four --merge-* fields" },
+        "merge-target-branch": { type: "string", description: "Local target branch name, without refs/heads/" },
+        "merge-target-sha": { type: "string", description: "Full target SHA used to verify this candidate" },
+        "merge-attempt": { type: "string", description: "Unique passing verification attempt ID. Local merge only, never push or deploy" },
         "proof-screenshot": { type: "string", repeatable: true, aliases: ["proof-screenshots", "checked-screenshot", "screenshot"], placeholder: "path",
           description: `A screenshot of the expected result, taken in your own signed-in browser run right after you walked the steps. A product review needs at least one screenshot or one --proof-video. An absolute path on this machine; PNG, JPEG or WebP; taken in the last 2 hours; repeat for up to ${PROOF_SCREENSHOTS_MAX}. It is copied into BB` },
         "proof-video": PROOF_VIDEO,
@@ -681,7 +763,12 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
         const proofScreenshots = input.options["proof-screenshot"], proofNote = input.options["proof-note"];
         const reasons = { change: input.options["review-change"], why: input.options["review-why"], ask: input.options["review-ask"] };
         const proofFiles = proofOptions(input.options);
-        const isReview = reviewUrl !== undefined || reviewWhere !== undefined || reviewSteps.length > 0 || proofScreenshots.length > 0 || proofNote !== undefined ||
+        const pins = { candidateSha: input.options["merge-candidate"], targetBranch: input.options["merge-target-branch"],
+          targetSha: input.options["merge-target-sha"], attemptId: input.options["merge-attempt"] };
+        const merge = Object.values(pins).some(value => value !== undefined) ? pins : undefined;
+        if (merge && Object.values(merge).some(value => !value)) throw new PluginCliError(
+          "Use --merge-candidate, --merge-target-branch, --merge-target-sha and --merge-attempt together on a verified product review.", { code: "invalid_value" });
+        const isReview = !!merge || reviewUrl !== undefined || reviewWhere !== undefined || reviewSteps.length > 0 || proofScreenshots.length > 0 || proofNote !== undefined ||
           Object.values(reasons).some(value => value !== undefined) || proofFiles.videos.length > 0 || proofFiles.links.length > 0;
         if (isReview) {
           const missing = [reviewUrl === undefined && "--review-url: the page to open", reviewSteps.length === 0 && "--review-step: one for each thing to try",
@@ -694,12 +781,12 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
             hint: (reasonMissing ? `The three texts show at the top of the review card, so the user knows what the review is about and what each answer does before opening the link. ${REASON_EXAMPLE} ${REVIEW_SKILL} ` : "") +
               "For the proof: open the exact URL in a real browser, signed in as the account the item names, walk every step, and screenshot or record the expected result. A step that fails means the work is not finished: record nothing. " +
               "Example: --review-url https://… --review-where 'staging, signed in as the test admin account' --review-step 'Open any invoice and look under the first line item; it says Paid in green.' --proof-screenshot /tmp/invoice-paid.png" });
-          if (options.length) throw new PluginCliError("a product review has the fixed answers Looks good and Needs changes; remove --option", { code: "invalid_value" });
+          if (options.length) throw new PluginCliError("a product review has fixed answers; remove --option", { code: "invalid_value" });
         }
         const parsed = decisionsContract.addDecision.input.safeParse({ threadId, question: input.options.question, context: input.options.context,
           options, recommendation: input.options.recommend, blocking: input.options.blocking, brief: input.options.brief,
           pagesThreadId: input.options["pages-thread"] ?? ctx.threadId, mocks: input.options.mock.map(mockTab), earlier: input.options.earlier,
-          review: isReview ? { url: reviewUrl, where: reviewWhere, steps: reviewSteps, ...reasons,
+          review: isReview ? { url: reviewUrl, where: reviewWhere, steps: reviewSteps, ...reasons, ...(merge ? { merge } : {}),
             // The proof files are on the machine that runs this command, which is the invoking thread's machine.
             proof: { screenshots: proofScreenshots, ...proofFiles, note: proofNote, threadId: ctx.threadId } } : undefined,
           ...(input.options["no-goal"] ? { goal: null } : input.options.goal !== undefined ? { goal: input.options.goal } : {}) });

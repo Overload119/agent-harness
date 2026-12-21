@@ -5,6 +5,29 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/Overload119/agent-harness/releases/tag/v0.7.0) — 2026-12-21
+
+### Added
+
+- Product reviews can now offer **Looks good, merge** for one verified local
+  candidate. The card shows the candidate SHA, target branch, target SHA and
+  passing attempt ID. The asking thread receives a separate approval record.
+- This is optional per review. **Looks good** still accepts the product only.
+  **Needs changes** still sends feedback. Neither grants merge permission.
+- The caller must recheck the exact candidate, target and passing attempt.
+  Changes require fresh verification and approval. Agent Harness does not
+  execute a merge or authorize a push or deploy.
+
+### Upgrade
+
+- No migration or project setting is needed. Existing reviews keep their
+  current behavior. The plugin ID, BB 0.49 minimum and SDK 0.6.132 pin are
+  unchanged. For `@main`, run `bb plugin update agent-harness`. The `@^0.6.0`
+  range stays on 0.6.x and exact tags stay pinned. Reload sessions to get
+  the updated decisions skill.
+- See [Local merge reviews](https://github.com/Overload119/agent-harness/blob/v0.7.0/plugin/decisions/README.md#local-merge-reviews)
+  for the opt-in flags, API and approval checks.
+
 ## [0.6.0](https://github.com/Overload119/agent-harness/releases/tag/v0.6.0) — 2026-12-20
 
 ### Added

@@ -4,13 +4,25 @@ import { toast } from "sonner";
 import { formatIdle } from "../threads-model";
 import { useAutoGrow } from "../auto-grow";
 import { dropHandedBackDraft, handBackDraft, UNSAVED_DRAFT, useDecisionDraft } from "./draft";
-import { decisionsContract, proofFileUrl, type ListedDecision, type ReviewProof } from "./contract";
+import { decisionsContract, MERGE_RESULT, MERGE_ROUTE, proofFileUrl, type ListedDecision, type ReviewProof } from "./contract";
 import { GoalPill } from "./decisions-view";
 import { CopyDecisionId } from "./copy";
 import { DecisionSignals } from "./signals";
 import { Brief, DecisionMocks } from "./brief-view";
 import { ProofPlayer, type ProofClip } from "./proof-player";
 import { clipLength } from "./proof-sync";
+
+type ReviewAction = "Looks good" | "Needs changes" | typeof MERGE_RESULT;
+async function sendMergeApproval(id: string, offer: NonNullable<NonNullable<ListedDecision["review"]>["merge"]>,
+  feedback: string, images: { path: string; name?: string; sourceProjectId?: string }[]) {
+  const response = await fetch(`/api/v1/plugins/agent-harness/http${MERGE_ROUTE}`, {
+    method: "POST", mode: "same-origin", redirect: "error", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, offer, feedback, images }),
+  });
+  const result = await response.json();
+  if (!response.ok || result.delivered !== true) throw new Error(result.error ?? "Check the review record before continuing.");
+  return result;
+}
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -122,7 +134,7 @@ export function ReviewCard({ decision, askerTitle, pmTitle, projectId, canSend, 
   const [lostImages, setLostImages] = useState(() => (draft.initial?.images ?? 0) + (draft.initial?.lostImages ?? 0));
   useEffect(() => { draft.save({ text: feedback, option: null, images: images.length, lostImages }); }, [feedback, images.length, lostImages, draft.save]);
   const [dragging, setDragging] = useState(false);
-  const [sending, setSending] = useState<"Looks good" | "Needs changes" | null>(null);
+  const [sending, setSending] = useState<ReviewAction | null>(null);
   // True from a successful Dismiss until the list loads again without this item. The card hides itself for that moment.
   const [dismissed, setDismissed] = useState(false);
   const node = useRef<HTMLElement>(null);
@@ -132,7 +144,7 @@ export function ReviewCard({ decision, askerTitle, pmTitle, projectId, canSend, 
   useEffect(() => { if (focused) node.current?.scrollIntoView?.({ block: "nearest" }); }, [focused]);
   // Previews are object URLs; release them when the card goes away.
   useEffect(() => () => { for (const image of attached.current) URL.revokeObjectURL(image.url); }, []);
-  const { url, where, steps, proof, change, why, ask } = decision.review;
+  const { url, where, steps, proof, change, why, ask, merge } = decision.review;
   const stepList = <ol className="review-steps" aria-label="Steps to try">
     {/* The number is drawn as text, so the host's list reset cannot hide it. */}
     {steps.map((step, index) => <li key={index}><span className="review-step-number" aria-hidden="true">{index + 1}.</span><span>{step}</span></li>)}
@@ -167,7 +179,8 @@ export function ReviewCard({ decision, askerTitle, pmTitle, projectId, canSend, 
     event.preventDefault();
     addImages(event.dataTransfer.files);
   };
-  const answer = async (result: "Looks good" | "Needs changes") => {
+  const answer = async (result: ReviewAction) => {
+    if (busy) return;
     setSending(result);
     setSendError(null);
     try {
@@ -180,8 +193,10 @@ export function ReviewCard({ decision, askerTitle, pmTitle, projectId, canSend, 
           return { path: stored.path, name: stored.name, ...(stored.sourceProjectId ? { sourceProjectId: stored.sourceProjectId } : {}) };
         }));
       }
-      const saved = await decide.mutate({ id: decision.id, answer: note ? `${result}\n\nFeedback: ${note}` : result, decidedBy: "user", notify: canSend,
-        ...(uploaded.length ? { images: uploaded } : {}) });
+      const saved = result === MERGE_RESULT
+        ? await sendMergeApproval(decision.id, merge!, note, uploaded)
+        : await decide.mutate({ id: decision.id, answer: note ? `${result}\n\nFeedback: ${note}` : result, decidedBy: "user", notify: canSend,
+          ...(uploaded.length ? { images: uploaded } : {}) });
       draft.clear();
       const withImages = uploaded.length ? ` with ${uploaded.length} ${uploaded.length === 1 ? "image" : "images"}` : "";
       toast.success(saved.delivered ? `Sent "${result}"${withImages} to ${askerTitle}`
@@ -255,11 +270,21 @@ export function ReviewCard({ decision, askerTitle, pmTitle, projectId, canSend, 
         title={canSend ? "Choose an image file. You can also paste or drop one on the field." : "The asking thread is closed, so images cannot be sent."}
         onClick={() => picker.current?.click()}>Add image</button>
     </div>
+    {merge && <div className="review-merge-info">
+      <strong>Local merge into <code>{merge.pins.targetBranch}</code> only</strong>
+      <div>Candidate <code>{merge.pins.candidateSha}</code></div>
+      <div>Target <code>{merge.pins.targetSha}</code></div>
+      <div>Passing attempt <code>{merge.pins.attemptId}</code></div>
+      Only “Looks good, merge” approves this exact local merge. No push or deploy.
+    </div>}
     <footer className="decision-actions">
       <button type="button" className="decision-send review-good" disabled={busy} onClick={() => void answer("Looks good")}>
         {sending === "Looks good" ? "Sending…" : "Looks good"}</button>
       <button type="button" className="review-changes" disabled={busy || (!note && !images.length)} title={note || images.length ? undefined : "Say what to change, or add a screenshot, first"}
         onClick={() => void answer("Needs changes")}>{sending === "Needs changes" ? "Sending…" : "Needs changes"}</button>
+      {merge && <button type="button" className="review-changes review-merge" disabled={busy || !canSend || decision.threadArchived || !proof}
+        onClick={event => { if (event.isTrusted && event.detail < 2) void answer(MERGE_RESULT); }}>
+        {sending === MERGE_RESULT ? "Sending…" : MERGE_RESULT}</button>}
       {/* The second click of a double click is ignored: after the first one the next card can move under the pointer. */}
       <button type="button" className="decision-dismiss" disabled={busy} title="Remove this review without sending anything. The notice that follows has Undo."
         onClick={event => { if (event.detail < 2) void dismiss(); }}>{withdraw.isPending ? "Dismissing…" : "Dismiss"}</button>

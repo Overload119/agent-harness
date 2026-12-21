@@ -55,7 +55,29 @@ export type ReviewProof = z.infer<typeof proofSchema>;
 /** Each of a review's three reason fields is this long: enough for one or two full sentences, short enough to read on the card. */
 export const REVIEW_REASON_MIN = 40;
 export const REVIEW_REASON_MAX = 400;
+export const MERGE_RESULT = "Looks good, merge";
+export const MERGE_ROUTE = "/review-merge";
+const sha = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/, "expected a full lowercase commit SHA")
+  .refine(value => !/^0+$/.test(value), "a null SHA is not a commit");
+const mergePins = z.object({
+  candidateSha: sha, targetSha: sha,
+  targetBranch: z.string().max(255).regex(/^[A-Za-z0-9_][A-Za-z0-9._/-]*$/)
+    .refine(name => !name.includes("..") && !name.endsWith(".") && !name.startsWith("refs/") &&
+      name.split("/").every(part => part && !part.startsWith(".") && !part.endsWith(".lock")), "expected a short local branch name"),
+  attemptId: z.string().max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+}).strict().refine(p => p.candidateSha.length === p.targetSha.length && p.candidateSha !== p.targetSha,
+  "expected distinct commits of the same SHA format");
+export type MergePins = z.infer<typeof mergePins>;
+// The server issues a fresh revision when the displayed evidence changes.
+const mergeOffer = z.object({ pins: mergePins, revision: z.string().uuid() }).strict();
+export type MergeOffer = z.infer<typeof mergeOffer>;
+const answerImages = z.array(z.object({ path: z.string().min(1), name: z.string().optional(), sourceProjectId: z.string().optional() }).strict()).max(8);
+export const mergeClick = z.object({
+  id: z.string().regex(/^dec_[0-9a-f]{8}$/), offer: mergeOffer, feedback: z.string().optional(), images: answerImages.optional(),
+}).strict();
+
 const reviewSchema = z.object({
+  merge: mergeOffer.optional(),
   /** The page to open first. HTTP or HTTPS only. */
   url: z.string(),
   /** Where the link lives and what is needed to see the change: a local server, a staging site, or production behind a named flag; the account to use. */
@@ -93,6 +115,7 @@ export const decisionSchema = z.object({
   blocking: z.boolean(),
   status: z.enum(["open", "decided"]),
   answer: z.string().nullable(),
+  mergeApproval: mergeOffer.optional(),
   decidedBy: z.enum(["user", "agent"]).nullable(),
   /** Whether the answer was sent to the asking thread; null when it was recorded without sending. */
   delivered: z.boolean().nullable(),
@@ -197,6 +220,7 @@ export const decisionsContract = {
       goal: goalId.nullish(),
       earlier: earlierIds.optional(),
       review: z.object({
+        merge: mergePins.optional(),
         url: z.string().trim().max(2000).refine(value => /^https?:\/\/[^\s/]+/i.test(value), "must be an http:// or https:// URL"),
         where: text(300),
         steps: z.array(z.string().trim().min(REVIEW_STEP_MIN, `must say where to click or what to type, and what the user should see (at least ${REVIEW_STEP_MIN} characters)`).max(400))
@@ -224,7 +248,7 @@ export const decisionsContract = {
        * Images to send with the answer, already uploaded as project attachments of the asking thread's project
        * (`projects.attachments.upload`). They reach the asking thread the way an image attached in chat does.
        */
-      images: z.array(z.object({ path: z.string().min(1), name: z.string().optional(), sourceProjectId: z.string().optional() }).strict()).max(8).optional() }).strict(),
+      images: answerImages.optional() }).strict(),
     output: decisionSchema,
   },
   /** Attach or replace the brief. This also ends a pending request for more context. */
