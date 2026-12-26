@@ -1501,7 +1501,7 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
   const PROOF_SCREENSHOT_REPLACE = {
     ...PROOF_SCREENSHOT,
     aliases: ['proof-screenshots', 'screenshot'],
-    description: `Replaces this review's screenshots: an absolute path on this machine for each picture; PNG, JPEG or WebP; taken in the last 2 hours; at most ${PROOF_SCREENSHOTS_MAX}, each at most ${PROOF_SCREENSHOT_MAX_BYTES / 1_000_000} MB. The old files are deleted after the save, and the card says the pictures were updated and by which thread. Without it the screenshots stay`,
+    description: `Replaces this review's screenshots: an absolute path on this machine for each picture; PNG, JPEG or WebP; taken in the last 2 hours; at most ${PROOF_SCREENSHOTS_MAX}, each at most ${PROOF_SCREENSHOT_MAX_BYTES / 1_000_000} MB. The old files are deleted after the save, and the card says the pictures were replaced and by which thread. Without it the screenshots stay`,
   } as const;
   const PROOF_VIDEO = {
     type: 'string',

@@ -1134,7 +1134,7 @@ test('a review shows who checked it, keeps the proof behind a click, and sends p
       // A review whose picture was replaced says so in the same line, with the thread that did it in the tooltip.
       const updated = window.document.querySelector('.review-card[data-decision-id="dec_updated"] .review-proof')!;
       const moved = updated.querySelector('.review-proof-updated')!;
-      expect(moved.textContent).toBe('Pictures updated 4m ago');
+      expect(moved.textContent).toBe('Pictures replaced 4m ago');
       expect(moved.getAttribute('title')).toContain('by thread coder');
       expect(card.querySelector('.review-proof-updated')).toBeNull();
       expect(window.document.querySelector(`img[src="${proofFileUrl('file-1')}"]`)).toBeNull();

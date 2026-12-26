@@ -120,7 +120,7 @@ export function ProofLine({
           className="review-proof-updated"
           title={`Replaced ${dateFormat.format(replaced.at)} by thread ${replaced.threadId}, which walked the steps again`}
         >
-          Pictures updated {formatIdle(now - replaced.at)} ago
+          Pictures replaced {formatIdle(now - replaced.at)} ago
         </span>
       )}
       {clips > 0 && onPlay && (
