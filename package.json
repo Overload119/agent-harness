@@ -31,7 +31,9 @@
     "release:worktree": "bun scripts/release.ts worktree",
     "release:trial": "bun scripts/release.ts trial:install",
     "release:trial-restore": "bun scripts/release.ts trial:restore",
-    "release:status": "bun scripts/release.ts status"
+    "release:status": "bun scripts/release.ts status",
+    "preview:bb": "bun scripts/preview-bb.ts",
+    "test:preview:bb": "bun scripts/preview-bb-smoke.ts"
   },
   "dependencies": {
     "@seflless/deepwiki": "^0.1.8",
