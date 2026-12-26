@@ -14,6 +14,7 @@
     "test:all": "bun scripts/test-all.ts",
     "visual:report": "bun scripts/visual-report.tsx",
     "test:e2e": "bun test test/e2e/",
+    "eval:skills": "bun scripts/eval-skills.ts",
     "format": "bun fmt --print-width=120 src plugin scripts test app.tsx server.ts",
     "format:check": "bun fmt --check --print-width=120 src plugin scripts test app.tsx server.ts",
     "lint": "bun lint src plugin scripts test app.tsx server.ts",
