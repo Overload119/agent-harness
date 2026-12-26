@@ -1,6 +1,6 @@
 ---
 name: plain-communication
-description: Write every user-facing message in plain, concrete technical English, keeping exact identifiers, conditions, negations and errors. Put a scannable tl;dr, short bullets or one sentence, first when a message has two or more prose paragraphs and standing instructions enable summaries or the user asks for one. Rewrite an earlier answer when the user asks to simplify it. A mention of ADHD alone does not trigger a rewrite.
+description: Write every user-facing message in plain, concrete technical English, keeping exact identifiers, conditions, negations and errors. Put a scannable tl;dr, short bullets or one sentence, first when a message has two or more prose paragraphs and standing instructions enable summaries or the user asks for one. Rewrite an earlier answer when the user asks to simplify it.
 ---
 
 # Plain communication
@@ -121,9 +121,7 @@ full message.
 
 - When the user asks to simplify an answer, or invokes this skill on one,
   return only the rewritten answer. Do not add a summary of the rewrite, even
-  when it has two paragraphs. A request that says ADHD, or names the older
-  `/adhd` command, means the same rewrite. A mention of ADHD inside another
-  request does not mean the rewrite.
+  when it has two paragraphs.
 - Use the answer the user quotes or points to. Otherwise use the most recent
   substantive assistant reply before the request. Extra text after the request
   narrows the focus.
