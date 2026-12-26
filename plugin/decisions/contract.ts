@@ -33,6 +33,11 @@ const storedProofSchema = z.object({
   sizeBytes: z.number(),
 });
 export type StoredProof = z.infer<typeof storedProofSchema>;
+/**
+ * A review's screenshots can be replaced in place, so a picture that went stale after a CSS fix does not cost the
+ * card its ID and history. Each replacement is recorded on the proof; the newest few are kept.
+ */
+export const PROOF_REPLACEMENTS_MAX = 5;
 /** At most this many proof videos per review: the new behavior, or the old screen beside the new one. */
 export const PROOF_VIDEOS_MAX = 2;
 export const PROOF_VIDEO_MAX_BYTES = 10_000_000;
@@ -56,6 +61,14 @@ const proofSchema = z.object({
   checkedBy: z.object({ threadId: z.string(), title: z.string().nullable() }),
   note: z.string().nullable(),
   screenshots: z.array(storedProofSchema),
+  /**
+   * Each time the pictures were replaced on an open review, newest first, with the thread that did it and how
+   * many pictures the review then held. The card says the evidence moved; it does not hide that it did.
+   */
+  replacements: z
+    .array(z.object({ at: z.number(), threadId: z.string(), screenshots: z.number().int().min(0) }).strict())
+    .max(PROOF_REPLACEMENTS_MAX)
+    .default([]),
   videos: z.array(proofVideoSchema).default([]),
   /** Pages that add to the proof, such as a hosted walkthrough. A link never stands in for a screenshot or a video. */
   links: z.array(z.object({ label: z.string(), url: z.string() })).default([]),
@@ -706,6 +719,8 @@ export const decisionsContract = {
         change: reviewReasons.change.optional(),
         why: reviewReasons.why.optional(),
         ask: reviewReasons.ask.optional(),
+        /** Replaces the review's screenshots, from the machine of `proofThreadId`; omitted, the screenshots stay. */
+        screenshots: z.array(z.string().trim().min(1).max(1000)).min(1).max(PROOF_SCREENSHOTS_MAX).optional(),
         videos: proofVideos.min(1).optional(),
         links: proofLinks.min(1).optional(),
         proofThreadId: z.string().min(1).nullish(),
