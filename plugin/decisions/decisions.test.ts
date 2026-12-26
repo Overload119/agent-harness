@@ -1182,7 +1182,7 @@ test("a review's screenshots are replaced in place, with the swap on the card an
     const replaced = await run(['review', review.id, '--proof-screenshot', '/tmp/panel-fixed.png']);
     expect(replaced.exitCode).toBe(0);
     expect(replaced.stdout).toBe(
-      `Updated product review ${review.id}. The card shows 1 new picture, with the thread that replaced them.`,
+      `Updated product review ${review.id}. Replaced 1 picture; the card says so, and names the thread that did it.`,
     );
     const after = JSON.parse((await run(['show', review.id, '--json'])).stdout) as Decision;
     const [fixed] = proofFiles();

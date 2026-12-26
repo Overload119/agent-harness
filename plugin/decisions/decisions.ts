@@ -1986,13 +1986,14 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
           .filter((key) => !review[key])
           .map((key) => REVIEW_REASONS[key].option);
         const replaced = screenshots.length
-          ? ` The card shows ${count(screenshots.length, 'new picture')}, with the thread that replaced them.`
+          ? `Replaced ${count(screenshots.length, 'picture')}; the card says so, and names the thread that did it.`
           : '';
+        const next = [replaced, still.length ? `Still missing: ${still.join(', ')}.` : ''].filter(Boolean).join(' ');
         return {
           exitCode: 0,
           stdout: input.options.json
             ? JSON.stringify(decision)
-            : `Updated product review ${decision.id}.${replaced}${still.length ? ` Still missing: ${still.join(', ')}.` : replaced ? '' : ' The card shows what changed, why, and what you need.'}`,
+            : `Updated product review ${decision.id}. ${next || 'The card shows what changed, why, and what you need.'}`,
         };
       },
     }),
