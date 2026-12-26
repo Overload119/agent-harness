@@ -1,10 +1,10 @@
-import os from "node:os";
-import path from "node:path";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import os from 'node:os';
+import path from 'node:path';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 
-import { HARNESS_DIR_NAME, homeHarnessRoot, repoHarnessRoot } from "../../src/skills/paths";
+import { HARNESS_DIR_NAME, homeHarnessRoot, repoHarnessRoot } from '../../src/skills/paths';
 
-const HOME_ENV_KEYS = ["HOME", "USERPROFILE"] as const;
+const HOME_ENV_KEYS = ['HOME', 'USERPROFILE'] as const;
 
 export type TempHomeFixture = {
   rootDir: string;
@@ -17,7 +17,11 @@ export type TempHomeFixture = {
   writeText(relativePath: string, contents: string, options?: WriteFixtureOptions): Promise<string>;
   writeJson(relativePath: string, value: unknown, options?: WriteFixtureOptions): Promise<string>;
   writeMalformedJson(relativePath: string, contents?: string, options?: WriteFixtureOptions): Promise<string>;
-  writePartialJson(relativePath: string, value: Record<string, unknown>, options?: WriteFixtureOptions): Promise<string>;
+  writePartialJson(
+    relativePath: string,
+    value: Record<string, unknown>,
+    options?: WriteFixtureOptions,
+  ): Promise<string>;
   cleanup(): Promise<void>;
 };
 
@@ -32,7 +36,11 @@ export type RepoFixture = {
   writeText(relativePath: string, contents: string, options?: WriteFixtureOptions): Promise<string>;
   writeJson(relativePath: string, value: unknown, options?: WriteFixtureOptions): Promise<string>;
   writeMalformedJson(relativePath: string, contents?: string, options?: WriteFixtureOptions): Promise<string>;
-  writePartialJson(relativePath: string, value: Record<string, unknown>, options?: WriteFixtureOptions): Promise<string>;
+  writePartialJson(
+    relativePath: string,
+    value: Record<string, unknown>,
+    options?: WriteFixtureOptions,
+  ): Promise<string>;
   cleanup(): Promise<void>;
 };
 
@@ -44,9 +52,13 @@ export type WriteFixtureOptions = {
   mtimeMs?: number;
 };
 
-async function writeFixtureFile(targetPath: string, contents: string, options: WriteFixtureOptions = {}): Promise<string> {
+async function writeFixtureFile(
+  targetPath: string,
+  contents: string,
+  options: WriteFixtureOptions = {},
+): Promise<string> {
   await mkdir(path.dirname(targetPath), { recursive: true });
-  await writeFile(targetPath, contents, "utf8");
+  await writeFile(targetPath, contents, 'utf8');
 
   if (options.mtimeMs !== undefined) {
     const mtime = new Date(options.mtimeMs);
@@ -76,12 +88,12 @@ function buildFixtureWriter(rootDir: string) {
  * behavior. Use `withTempHomeFixture()` when the code under test calls
  * `os.homedir()` so HOME is restored automatically after each assertion.
  */
-export async function createTempHomeFixture(prefix = "ah-test-home-"): Promise<TempHomeFixture> {
+export async function createTempHomeFixture(prefix = 'ah-test-home-'): Promise<TempHomeFixture> {
   const rootDir = await mkdtemp(path.join(os.tmpdir(), prefix));
-  const homeDir = path.join(rootDir, "home");
+  const homeDir = path.join(rootDir, 'home');
   const harnessDir = path.join(homeDir, HARNESS_DIR_NAME);
-  const runsDir = path.join(harnessDir, "runs");
-  const logsDir = path.join(harnessDir, "logs");
+  const runsDir = path.join(harnessDir, 'runs');
+  const logsDir = path.join(harnessDir, 'logs');
 
   await mkdir(runsDir, { recursive: true });
   await mkdir(logsDir, { recursive: true });
@@ -140,14 +152,17 @@ export async function withTempHomeFixture<T>(run: (fixture: TempHomeFixture) => 
  * Creates a temp repo root with a repo-local `.agent-harness` tree that later
  * tests can populate with PRDs, diagrams, logs, or other fixture files.
  */
-export async function createRepoFixture(prefix = "ah-test-repo-", options: CreateRepoFixtureOptions = {}): Promise<RepoFixture> {
+export async function createRepoFixture(
+  prefix = 'ah-test-repo-',
+  options: CreateRepoFixtureOptions = {},
+): Promise<RepoFixture> {
   const baseDir = options.parentDir || os.tmpdir();
   await mkdir(baseDir, { recursive: true });
   const rootDir = await mkdtemp(path.join(baseDir, prefix));
   const harnessDir = repoHarnessRoot(rootDir);
-  const prdsDir = path.join(harnessDir, "prds");
-  const diagramsDir = path.join(harnessDir, "diagrams");
-  const logsDir = path.join(harnessDir, "logs");
+  const prdsDir = path.join(harnessDir, 'prds');
+  const diagramsDir = path.join(harnessDir, 'diagrams');
+  const logsDir = path.join(harnessDir, 'logs');
 
   await mkdir(prdsDir, { recursive: true });
   await mkdir(diagramsDir, { recursive: true });
