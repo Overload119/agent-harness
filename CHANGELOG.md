@@ -5,6 +5,8 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+## [0.7.2](https://github.com/Overload119/agent-harness/releases/tag/v0.7.2) — 2026-12-26
+
 ### Added
 
 - **Decision points.** Every decision and product review carries a value from
