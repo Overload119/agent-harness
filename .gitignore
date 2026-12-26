@@ -1,10 +1,6 @@
 .DS_Store
 .generated/
 
-# Destination-local bookkeeping and installed copies, not distribution sources.
-/.agents/agent-harness-install.json
-/.agents/skills/
-
 plans/**
 tasks/**
 

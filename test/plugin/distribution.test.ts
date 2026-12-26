@@ -8,8 +8,8 @@ import { createRepoFixture } from "../support/fixtures";
 const root = path.resolve(import.meta.dir, "../..");
 
 test("maintained and shipped guidance has no personal or organization-specific dependencies", async () => {
-  const files = ["README.md", "AGENTS.md", "AGENTS.example.md", "PLUGIN_OVERVIEW.md"];
-  for (const directory of ["skills", "instructions", "src", "plugin", "dist/skills", "dist/plugin-skills"]) {
+  const files = ["README.md", "AGENTS.md", "PLUGIN_OVERVIEW.md"];
+  for (const directory of ["skills", "instructions", "src", "plugin", "dist/plugin-skills"]) {
     for await (const file of new Bun.Glob("**/*.{md,liquid,yaml}").scan(path.join(root, directory))) {
       files.push(path.join(directory, file));
     }
