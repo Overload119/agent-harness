@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { readStored, removeStored, storedKeys, writeStored } from "../browser-store";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { readStored, removeStored, storedKeys, writeStored } from '../browser-store';
 
 /**
  * What the user typed or picked in one open decision or product review card
@@ -22,29 +22,39 @@ export interface DecisionDraft {
   lostImages: number;
 }
 
-const PREFIX = "agent-harness:decision-draft:";
+const PREFIX = 'agent-harness:decision-draft:';
 /** Shown in a card when the browser refused to store its unsent text. Typing and sending still work. */
-export const UNSAVED_DRAFT = "This browser could not save your unsent text, so a reload would lose it. Sending still works.";
-const count = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
+export const UNSAVED_DRAFT =
+  'This browser could not save your unsent text, so a reload would lose it. Sending still works.';
+const count = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0);
 
 export function readDecisionDraft(id: string): DecisionDraft | null {
-  const stored = readStored<Partial<DecisionDraft> | null>("local", PREFIX + id, null);
-  if (!stored || typeof stored !== "object") return null;
-  return { text: typeof stored.text === "string" ? stored.text : "", option: typeof stored.option === "string" ? stored.option : null,
-    images: count(stored.images), lostImages: count(stored.lostImages) };
+  const stored = readStored<Partial<DecisionDraft> | null>('local', PREFIX + id, null);
+  if (!stored || typeof stored !== 'object') return null;
+  return {
+    text: typeof stored.text === 'string' ? stored.text : '',
+    option: typeof stored.option === 'string' ? stored.option : null,
+    images: count(stored.images),
+    lostImages: count(stored.lostImages),
+  };
 }
 
 /** False when the browser could not store the draft. A draft with nothing in it removes the entry. */
 export function saveDecisionDraft(id: string, draft: DecisionDraft): boolean {
-  if (!draft.text && draft.option === null && !draft.images && !draft.lostImages) { removeStored("local", PREFIX + id); return true; }
-  return writeStored("local", PREFIX + id, draft);
+  if (!draft.text && draft.option === null && !draft.images && !draft.lostImages) {
+    removeStored('local', PREFIX + id);
+    return true;
+  }
+  return writeStored('local', PREFIX + id, draft);
 }
 
-export function clearDecisionDraft(id: string) { removeStored("local", PREFIX + id); }
+export function clearDecisionDraft(id: string) {
+  removeStored('local', PREFIX + id);
+}
 
 /** Removes the draft of every item that is not open any more: answered in another window, by an agent, or withdrawn. */
 export function pruneDecisionDrafts(openIds: ReadonlySet<string>) {
-  for (const key of storedKeys("local", PREFIX)) if (!openIds.has(key.slice(PREFIX.length))) removeStored("local", key);
+  for (const key of storedKeys('local', PREFIX)) if (!openIds.has(key.slice(PREFIX.length))) removeStored('local', key);
 }
 
 /**
@@ -52,8 +62,12 @@ export function pruneDecisionDrafts(openIds: ReadonlySet<string>) {
  * `localStorage` cannot hold image files, and the Decisions tab removes the stored draft of an item that is not open.
  */
 const handedBack = new Map<string, { text: string; files: File[]; lostImages: number }>();
-export function handBackDraft(id: string, held: { text: string; files: File[]; lostImages: number }) { handedBack.set(id, held); }
-export function dropHandedBackDraft(id: string) { handedBack.delete(id); }
+export function handBackDraft(id: string, held: { text: string; files: File[]; lostImages: number }) {
+  handedBack.set(id, held);
+}
+export function dropHandedBackDraft(id: string) {
+  handedBack.delete(id);
+}
 
 /**
  * One card's draft. `initial` is what was stored when the card mounted, or what Undo handed back;
@@ -65,15 +79,34 @@ export function dropHandedBackDraft(id: string) { handedBack.delete(id); }
  */
 export function useDecisionDraft(id: string) {
   const [back] = useState(() => handedBack.get(id));
-  const [initial] = useState(() => back ? { text: back.text, option: null, images: 0, lostImages: back.lostImages } : readDecisionDraft(id));
+  const [initial] = useState(() =>
+    back ? { text: back.text, option: null, images: 0, lostImages: back.lostImages } : readDecisionDraft(id),
+  );
   // Removed after the mount, not while rendering: a render can run twice.
-  useEffect(() => { if (back) handedBack.delete(id); }, [id]);
+  useEffect(() => {
+    if (back) handedBack.delete(id);
+  }, [id]);
   const [saved, setSaved] = useState(true);
   const closed = useRef(false);
   // A save or a clear by a mounted card is newer than anything handed back, so the handed-back copy goes.
-  const save = useCallback((draft: DecisionDraft) => { if (!closed.current) { handedBack.delete(id); setSaved(saveDecisionDraft(id, draft)); } }, [id]);
-  const clear = useCallback(() => { closed.current = true; handedBack.delete(id); clearDecisionDraft(id); setSaved(true); }, [id]);
+  const save = useCallback(
+    (draft: DecisionDraft) => {
+      if (!closed.current) {
+        handedBack.delete(id);
+        setSaved(saveDecisionDraft(id, draft));
+      }
+    },
+    [id],
+  );
+  const clear = useCallback(() => {
+    closed.current = true;
+    handedBack.delete(id);
+    clearDecisionDraft(id);
+    setSaved(true);
+  }, [id]);
   /** Saves work again after `clear`, for a card that is still mounted when its dismissal is undone. */
-  const reopen = useCallback(() => { closed.current = false; }, []);
+  const reopen = useCallback(() => {
+    closed.current = false;
+  }, []);
   return { initial, files: back?.files ?? [], saved, save, clear, reopen };
 }

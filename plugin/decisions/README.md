@@ -33,13 +33,13 @@ bb agent-harness decisions add|list|show|decide|withdraw|brief|mock|review|goal|
 bb plugin rpc call agent-harness <method> --input-file <json-file> --json
 ```
 
-| Method | Purpose |
-| --- | --- |
-| `decisions` | List open, decided or all items; filter by PM, thread, kind or ID |
-| `addDecision`, `decideDecision`, `withdrawDecision` | Record, answer, or remove an item |
-| `setDecisionBrief`, `setDecisionMocks`, `setReviewDetails` | Attach a brief, mock tabs, or a review's reasons and proof |
-| `requestDecisionContext`, `discussDecision`, `linkEarlierDecisions`, `tagDecisionGoal` | More context, side chat, earlier answers, goal |
-| `messageFlow` | The last published message graph |
+| Method                                                                                 | Purpose                                                           |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `decisions`                                                                            | List open, decided or all items; filter by PM, thread, kind or ID |
+| `addDecision`, `decideDecision`, `withdrawDecision`                                    | Record, answer, or remove an item                                 |
+| `setDecisionBrief`, `setDecisionMocks`, `setReviewDetails`                             | Attach a brief, mock tabs, or a review's reasons and proof        |
+| `requestDecisionContext`, `discussDecision`, `linkEarlierDecisions`, `tagDecisionGoal` | More context, side chat, earlier answers, goal                    |
+| `messageFlow`                                                                          | The last published message graph                                  |
 
 Never decide an item with an agent's own choice; `decide` records what the user said.
 

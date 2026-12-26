@@ -65,7 +65,67 @@ To link an item that is already recorded, yours or another thread's: `bb agent-h
 
 A card can wait for days. Write "As of <date>, no account has finished a full import", never "A check today shows…". When the context rests on a fact that can change (production data, a flag, a queue) and the card is a day old, check it again. If the check shows that the question is settled, withdraw the item. If the facts changed but the question still stands, withdraw it and record a new item with the new facts, linked with `--earlier`.
 
+## What the card shows
+
+The card is a skeleton. The question is the choice. Then come the blocks the user needs to decide, and nothing else: anything that fits no block goes in the brief. A card the user has to read like a log is a card the user answers late or not at all.
+
+A decision stores an ordered list of blocks, at most six. The card draws them in its own fixed order, `summary`, `list`, `checks`, `rows`, whatever order you passed them in. Each flag below writes one block; record only the blocks the decision has.
+
+| Block | Flags | What it shows | Its contract | Use it when |
+|---|---|---|---|---|
+| `summary` | `--summary` | what the choice does | one or two sentences, at most 45 words, plain words | always, on a choice that needs deciding |
+| `list` | `--merges` | what merges, one line each | 1 to 6 lines, at most 12 words and 100 characters a line | the work brings several changes the user will feel |
+| `checks` | `--verified`, `--check` | the repository's own suite as one badge, then one chip per check beyond it | `--verified` is a claim; at most 8 chips of 40 characters | you ran the repository's own checks on this exact build |
+| `rows` | `--affects`, `--if-nothing` | the blast radius, and what stands while nothing is decided | at most 160 characters a row | something outside the thread changes, or waiting is a real choice |
+
+The work itself:
+
+```sh
+bb agent-harness decisions add --question 'Merge the finished Editor work into your local RapPad?' \
+  --summary 'One local merge of the exact build that passed every check.' \
+  --merges 'Editor streams tokens as they arrive' --merges 'Feedback shows on the card' \
+  --verified --check 'Browser 146 · 25 flows' \
+  --affects 'This Mac only. No push, no deploy.' \
+  --if-nothing 'Nothing moves. The build and its reports stay on the branch.' \
+  --context 'build 2fb6a993 → parent 26cc73be
+gate run-20261223-54954-boft6w · ship run-UAmY76Ii
+~/worktrees/example/preview' \
+  --option 'Merge it locally :: Moves only your RapPad folder. Nothing published.' \
+  --option 'Leave it on the branch :: Nothing moves. Build and reports stay.' \
+  --recommend 'Merge it locally. Every check passed on this exact build.'
+```
+
+That is a real decision, `dec_32936c4d`, written the way the card wants it. The same facts first arrived as one 490-character paragraph: a 40-character hash, a parent hash, two run IDs, an absolute path and five test counts, under a question the user could not act on.
+
+BAD: `--question 'Approve the verified local Editor squash into modernize-rappad?' --context 'Candidate 2fb6a993f8226ed3… has exactly one parent: modernize-rappad at 26cc73be…. Passing attempt: run-20261223-54954-boft6w (ship run-UAmY76Ii). Staged checks, the exact Dashboard reference, 885 Ruby examples (0 failures, 10 pending), 228 frontend tests, and 146 browser checks across 25 flows passed…'`
+
+GOOD: the five blocks above. The first line is the choice, and each block names one thing. The card has no fold: the hashes and the migration note that the paragraph also carried go in the brief, which the user opens when they want more.
+
+### The rules that keep it a card
+
+- **`--verified` is a claim you make, not a check BB makes.** Pass it only when you ran the repository's own verification checks on this exact build, and say which build in `--context`. The badge's tooltip says what every field says: this is what the asking thread recorded for this exact build, and it is not rechecked by BB. Never pass it because the checks passed on some earlier build.
+- **A chip is a name and a count, never a sentence.** `Ruby 885`, not `All 885 Ruby examples pass with no failures`. Add ` :: failed` for a check that did not pass, as in `--check 'Browser 146 :: failed'`; the block then says **What ran** instead of **What passed**. Counts of counts stay in `decisions show`.
+- **`list` is what a person would say, not a changelog.** Take the commit subjects in the range or the ship report: `Editor streams tokens as they arrive`. Never a file count, a SHA, or the list of touched files.
+- **Never put a run ID, an absolute path or a commit hash in `--question`, `--summary`, `--merges`, `--check`, `--affects` or `--if-nothing`.** The command refuses it and names the flag at fault, because every one of those lines stays open on the card and the user cannot act on a token. They go in `--context`, which the card does not draw: `decisions show` prints the whole context in full, and the brief is where the user reads it.
+- **`--context` is the record, not the card.** One hash, run ID or path per line. It never appears on the card; `decisions show` prints it, and anything the user must read belongs in the brief or an option's detail.
+- **Start `--recommend` with the label of the option you recommend.** The card then puts **Recommended** on that option and drops the paragraph above the answers. A recommendation that names no option keeps its paragraph.
+- Limits: question 14 words (a longer one is noted on stderr, not refused, because a product's own name can be long), `summary` 2 sentences and 45 words, `--merges` 6 lines of 12 words, `--check` 8 chips of 40 characters, `--affects` and `--if-nothing` 160 characters each. A value over its limit is refused whole.
+- A new decision with no `--summary` is noted on stderr: its card falls back to the question and the context as one paragraph.
+
+### Fill the blocks in on an item that is already open
+
+An item recorded before blocks existed draws as it did. Do not withdraw it and ask again: fill in the blocks in place with `decisions card`, and it stays open.
+
+```sh
+bb agent-harness decisions card dec_1a2b3c4d --summary 'One local merge of the exact build that passed every check.' \
+  --merges 'Editor streams tokens as they arrive' --verified --affects 'This Mac only. No push, no deploy.' \
+  --if-nothing 'Nothing moves. The build and its reports stay on the branch.'
+```
+
+A block passed here replaces the block of its kind and leaves the others as they were, so a later call can add the changes to a card that already has its summary. It takes the same guard and limits as `add`, refuses a decided item, and sends nothing to anybody.
+
 ## Attach a brief to a harder decision
+
 
 A brief is the analysis attached to the decision. The user opens it from the decision card and reads it before answering. Write one when you record the decision, without being asked, if any of these hold:
 
@@ -347,8 +407,12 @@ The user can also open a side chat on a decision. That chat is a fork of the ask
 Run these from any BB thread, on any machine. Each accepts `--json`.
 
 ```sh
-# Add. The asking thread defaults to the current thread.
+# Add. The asking thread defaults to the current thread. The five blocks are the card's reading order.
 bb agent-harness decisions add --question 'Ship the new ranking to everyone, or A/B test it first?' \
+  --summary 'Either the new ranker goes out today, or one day of A/B data decides.' \
+  --verified --check 'Offline eval +4%' \
+  --affects 'Production ranking for every user. Reverting needs a deploy.' \
+  --if-nothing 'The old ranker keeps serving. Nothing is scheduled.' \
   --option 'Ship now :: no more code; skips the A/B test' \
   --option 'A/B test first :: about 100 lines in 1 PR, then a wait of one day for data' \
   --recommend 'A/B test first: the offline gain is small' \
@@ -376,7 +440,7 @@ bb agent-harness decisions withdraw dec_1a2b3c4d
 bb agent-harness decisions link dec_1a2b3c4d --earlier dec_7c1e5a92
 ```
 
-Limits: question 500 characters, context 2000, recommendation 500, brief 20,000 with at most 6 pages, at most 6 options, at most 6 mock tabs. An answer has no length limit of its own; the decision with its answer must fit BB's 256 KiB record, and a longer answer is refused whole, never cut. `bb agent-harness decisions list` prints the first 1,000 characters of a longer answer and its length; `bb agent-harness decisions show <id>` prints all of it. An option is `label :: detail`; the label is at most 80 characters and the detail, which is optional, at most 300. Quote the values with single quotes so the shell does not expand them.
+Limits: question 500 characters (14 words on a plain decision, a longer one is noted, not refused), context 2000, summary 2 sentences and 45 words, `--merges` 6 lines of 100 characters, `--affects` and `--if-nothing` 160 characters each, recommendation 500, brief 20,000 with at most 6 pages, at most 6 options, at most 8 checks of 40 characters, at most 6 mock tabs. An answer has no length limit of its own; the decision with its answer must fit BB's 256 KiB record, and a longer answer is refused whole, never cut. `bb agent-harness decisions list` prints the first 1,000 characters of a longer answer and its length; `bb agent-harness decisions show <id>` prints all of it. An option is `label :: detail`; the label is at most 80 characters and the detail, which is optional, at most 300. Quote the values with single quotes so the shell does not expand them.
 
 Write the question so it stands alone: the user reads it in a list row without the thread's context. Name a pull request or a change by its number or link, not as "the limit-change PR". Put the tradeoff in each option's detail, and give a recommendation with its reason. When an option means code work, its detail gives the size: lines changed (tens, hundreds, thousands), pull requests, and review steps for the user. Do not write how long an agent would take. Use `--blocking` only when work is stopped until the user decides.
 
