@@ -450,6 +450,35 @@ clip; `open-artifacts` or the review page shows them) and attach it to a decisio
 with `--review-url` / `--proof-screenshot` / `--proof-video`, or link it from the
 brief with `--proof-link`.
 
+### Press it, don't read it
+
+`bun run preview` serves the built `dist/app.js` and `dist/app.css` to a page that mounts the Decisions tab through
+the SDK's test runtime (`installTestPluginRuntime` and `renderSlot`, the same calls the component tests make), with the
+plugin's own handlers registered on `createFakePluginHost`. The panel's RPC crosses over HTTP to those handlers, and a
+server invalidation reaches the page over a WebSocket, the way BB's realtime channel reaches the app, so a click runs
+the real `decideDecision` and the list refreshes on its own. It seeds two threads and one open review in a temp database
+that is deleted when the process stops; it never reads or writes your BB data directory. The page says what it is in its
+own header. `bun run test:preview` is its smoke check, which also loads the page in a headless browser when one is
+installed and reports that step SKIPPED when none is.
+
+It is a dev tool, not a test step: it is not in `test:all`, it installs nothing, and it is not part of the plugin
+bundle. It shows one tab of the plugin and no window layout; for how BB itself draws, arbitrates between plugins, or
+hands the app host-only services, use `bun run preview:bb` below.
+
+`bun run preview:bb` starts a real `bb-server` on a spare port, in a temp data directory, and installs this checkout's
+plugin into that instance. It proves that the app shell is served, that the plugin is installed and running, and that
+the plugin's own Goals page draws in the app, and it keeps a picture. Every server and `bb` call gets
+`--data-dir <temp>` and a `BB_SERVER_URL` on that port, so it never reads or writes `~/.bb` and never addresses the
+instance on 38886; the temp directory is removed on exit, on Ctrl+C, and when the command throws. Without a machine
+and a provider this instance shows "Connect a coding agent": no thread, no decision card. `bun run test:preview:bb` is
+its smoke check.
+
+An isolated instance can be given this machine and a provider, and then it is a fully live review: a real window, a
+real thread, the Decisions tab. That is a credential loop — `bb machine create --provider manual` prints an enrollment
+bundle for the temp instance, and `bb machine enroll` on this Mac uses it, connecting this machine to that instance
+until `bb machine remove` — so it is deliberately not automated here. Ask the person before doing it.
+
+
 Commit the templates, rendered skill directories, generated instruction module,
 and lockfiles together. BB rebuilds the app/server bundles during Git installation;
 those bundles are not maintained source. After rebuilding an installed local copy,

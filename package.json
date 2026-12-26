@@ -13,6 +13,8 @@
     "test:plugin": "bun test plugin/ test/plugin/ && tsc --noEmit -p tsconfig.plugin.json",
     "test:all": "bun scripts/test-all.ts",
     "visual:report": "bun scripts/visual-report.tsx",
+    "preview": "bun --preload ./test/sqlite-preload.ts scripts/preview.ts",
+    "test:preview": "bun --preload ./test/sqlite-preload.ts scripts/preview-smoke.ts",
     "test:e2e": "bun test test/e2e/",
     "eval:skills": "bun scripts/eval-skills.ts",
     "format": "bun fmt --print-width=120 src plugin scripts test app.tsx server.ts",
@@ -29,7 +31,9 @@
     "release:worktree": "bun scripts/release.ts worktree",
     "release:trial": "bun scripts/release.ts trial:install",
     "release:trial-restore": "bun scripts/release.ts trial:restore",
-    "release:status": "bun scripts/release.ts status"
+    "release:status": "bun scripts/release.ts status",
+    "preview:bb": "bun scripts/preview-bb.ts",
+    "test:preview:bb": "bun scripts/preview-bb-smoke.ts"
   },
   "dependencies": {
     "@seflless/deepwiki": "^0.1.8",
