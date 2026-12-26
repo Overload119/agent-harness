@@ -49,6 +49,26 @@ Existing sessions may need a restart to discover new skills and instructions.
 Source changes do not activate the plugin automatically. The Git command reads
 the published branch; unpushed changes are available only through a local install.
 
+### Trial a candidate version
+
+A version is prepared on `release/<version>` and tried from a permanent checkout
+before it reaches `main`. From the main checkout:
+
+```sh
+bun run release:start 0.7.2          # create release/0.7.2 from main
+bun run release:worktree 0.7.2       # permanent checkout in ../agent-harness-0.7.2
+bun run release:trial 0.7.2 --yes    # build it and switch BB's source to it
+bun run release:trial-restore --yes  # put the previous source back
+```
+
+Use a permanent checkout, never a `.bb/plugins/…/host-data/worktrees` path: BB
+deletes its own environment worktrees, and a plugin installed from one would stop
+working. The trial switches the plugin source for the same plugin ID, so settings
+and stored data stay. The release itself runs `bun run release` from that checkout;
+it keeps `bun run test:all --strict` as the gate and reports what the marketplace
+listing still needs. See [RELEASING.md](RELEASING.md) for the porting, refusal,
+restore and listing rules.
+
 ## Upgrade a Git installation
 
 If installed from the Git URL above with `@main`, run:

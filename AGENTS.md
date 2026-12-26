@@ -24,6 +24,23 @@
   source-thread identity, existing history, and lifecycle ownership.
 - Install maintained local plugins only from permanent checkouts. Verify the
   registered source and running status when an installation is requested.
+- A candidate version lives on `release/<version>`, never on a branch named
+  `v<version>`, because that name would block the tag. Worktrees for work that
+  goes into the candidate use `--base-branch refs/heads/release/<version>`; port
+  their work into it with `git cherry-pick` or `git merge`, never by copying
+  files. A BB-managed worktree is temporary: the trial install uses the
+  permanent checkout from `bun run release:worktree <version>`.
+- `bun run release:start`, `release:worktree`, `release:trial`,
+  `release:trial-restore`, `release`, and `release:status` are the flow
+  (`scripts/release.ts`). They refuse unsafe states and take `--dry-run`.
+  `release` runs from the version checkout and keeps `bun run test:all
+  --strict` as the gate; it merges to `main` fast-forward only, then tags,
+  pushes, creates the GitHub release, and reports the marketplace check.
+  `AGENTS.md` is part of the candidate: update it in the version branch when a
+  standing convention changes.
+- Marketplace listing needs the `bb-plugin` GitHub topic, a `bbMarketplace`
+  category in `package.json`, and a pushed `vX.Y.Z` tag. `bb plugin publish
+  --check .` reports what is missing and never publishes.
 
 ## Build and verification
 
@@ -59,6 +76,14 @@
   production plugin entrypoints. `bb plugin types --check .` verifies the SDK pin.
 - Run `bun test test/setup/ test/harness/ test/support/` for retained installer
   and shared-helper changes. Keep test fixtures isolated from user configuration.
+- The release flow: `bun run release:start <version>`, then
+  `bun run release:worktree <version>` (permanent checkout beside the
+  repository), port work there, `bun run release:trial <version> --yes` to try
+  it, `bun run release:trial-restore --yes` afterwards, and `bun run release`
+  from that checkout. `release` runs the gate, bumps the version, writes the
+  changelog section, merges to `main`, tags, pushes, creates the GitHub release,
+  and prints `bb plugin publish --check`. A trial install is never run from a
+  `.bb/plugins/…/host-data/worktrees` path.
 - Run `bun run test:plugin:git` on the exact commit before pushing changes to
   Git-tracked installs or tagging a release. It tests a clean archive with
   dev and optional dependencies omitted and lifecycle scripts disabled, without

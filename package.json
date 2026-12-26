@@ -23,7 +23,13 @@
     "setup:hooks": "git config core.hooksPath .githooks",
     "test:plugin:git": "bun scripts/test-git-plugin-build.ts",
     "build:legacy": "bun scripts/build.ts",
-    "install:plugin": "bun scripts/install-plugin.ts"
+    "install:plugin": "bun scripts/install-plugin.ts",
+    "release": "bun scripts/release.ts release",
+    "release:start": "bun scripts/release.ts start",
+    "release:worktree": "bun scripts/release.ts worktree",
+    "release:trial": "bun scripts/release.ts trial:install",
+    "release:trial-restore": "bun scripts/release.ts trial:restore",
+    "release:status": "bun scripts/release.ts status"
   },
   "dependencies": {
     "@seflless/deepwiki": "^0.1.8",
