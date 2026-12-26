@@ -1091,6 +1091,181 @@ test('proof can be a screen recording for each of two screens, with the second a
   }
 });
 
+test("a review's screenshots are replaced in place, with the swap on the card and the old files closed", async () => {
+  const { bb, harness, images, proofFiles } = host();
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(32).fill(3)]);
+  const now = Date.now();
+  images.set('/tmp/stale-panel.png', { bytes: PNG, modifiedAtMs: now - 10 * 60_000 });
+  for (const [name, age] of [
+    ['/tmp/panel-fixed.png', 60_000],
+    ['/tmp/panel-fixed-2.png', 30_000],
+    ['/tmp/shot-1.png', 60_000],
+    ['/tmp/shot-2.png', 60_000],
+    ['/tmp/shot-3.png', 60_000],
+    ['/tmp/shot-4.png', 60_000],
+    ['/tmp/shot-5.png', 60_000],
+  ] as const)
+    images.set(name, { bytes: PNG, modifiedAtMs: now - age });
+  images.set('/tmp/notes.png', { bytes: new TextEncoder().encode('text, not a picture'), modifiedAtMs: now });
+  images.set('/tmp/old-panel.png', { bytes: PNG, modifiedAtMs: now - 3 * 60 * 60_000 });
+  images.set('/tmp/huge-panel.png', {
+    bytes: new Uint8Array([...PNG, ...new Uint8Array(4_000_000)]),
+    modifiedAtMs: now,
+  });
+  try {
+    plugin(bb);
+    const call = harness.behavior.callRpc as (method: string, input: unknown) => Promise<unknown>;
+    const run = (argv: string[], threadId = 'worker') => harness.behavior.runCli(['decisions', ...argv], { threadId });
+    const base = [
+      'add',
+      '--question',
+      'Related accounts panel on the customer profile',
+      '--review-url',
+      'https://staging.example.com/customers/123',
+      '--review-where',
+      'staging, signed in as the test admin',
+      ...REASONS,
+      '--review-step',
+      'Open a customer profile and click Related accounts; the panel lists three accounts.',
+    ];
+    const added = await run([...base, '--proof-screenshot', '/tmp/stale-panel.png', '--json']);
+    expect(added.exitCode).toBe(0);
+    const review = JSON.parse(added.stdout) as Decision;
+    const before = proofFiles();
+    expect(before.map((file) => file.name)).toEqual(['stale-panel.png']);
+    expect(review.review!.proof!.replacements).toEqual([]);
+    // A record stored before the audit field existed still reads: it has no replacements until its pictures move.
+    const older = {
+      ...review,
+      review: { ...review.review, proof: { ...review.review!.proof!, replacements: undefined } },
+    };
+    await bb.storage.kv.set(`decision:${review.id}`, older);
+    expect(((await call('decisions', { id: review.id })) as ListedDecision[])[0]!.review!.proof!.replacements).toEqual(
+      [],
+    );
+
+    // Each refusal comes before anything is saved: the review keeps the picture it had, and its file.
+    const refused = async (argv: string[], reason: string) => {
+      const result = await run(argv);
+      expect([argv, result.exitCode !== 0]).toEqual([argv, true]);
+      expect(result.stderr).toContain(reason);
+      expect(proofFiles()).toEqual(before);
+    };
+    await refused(['review', review.id, '--proof-screenshot', '/tmp/notes.png'], 'is not a PNG, JPEG or WebP image');
+    await refused(['review', review.id, '--proof-screenshot', '/tmp/old-panel.png'], 'Walk the steps again now');
+    await refused(['review', review.id, '--proof-screenshot', '/tmp/huge-panel.png'], 'the limit is 4000000');
+    await refused(['review', review.id, '--proof-screenshot', 'shot.png'], 'must be absolute');
+    await refused(
+      [
+        'review',
+        review.id,
+        ...['/tmp/shot-1.png', '/tmp/shot-2.png', '/tmp/shot-3.png', '/tmp/shot-4.png', '/tmp/shot-5.png'].flatMap(
+          (path) => ['--proof-screenshot', path],
+        ),
+      ],
+      '--proof-screenshot: ',
+    );
+    // The gate is in the server too: a fifth picture, a stale one and one that is not an image are refused there.
+    for (const [screenshots, reason] of [
+      [
+        ['/tmp/shot-1.png', '/tmp/shot-2.png', '/tmp/shot-3.png', '/tmp/shot-4.png', '/tmp/shot-5.png'],
+        'rpc input validation failed',
+      ],
+      [['/tmp/old-panel.png'], 'Walk the steps again now'],
+      [['/tmp/notes.png'], 'is not a PNG, JPEG or WebP image'],
+    ] as const)
+      await expect(call('setReviewDetails', { id: review.id, screenshots: [...screenshots] })).rejects.toThrow(reason);
+    expect(proofFiles()).toEqual(before);
+
+    // Nothing to change is still a refusal, and a plain decision has no card to change.
+    await refused(['review', review.id], 'nothing to change: pass at least one of');
+
+    // The replacement is read on the review's thread machine, stored, and the old file is closed only after the save.
+    const replaced = await run(['review', review.id, '--proof-screenshot', '/tmp/panel-fixed.png']);
+    expect(replaced.exitCode).toBe(0);
+    expect(replaced.stdout).toBe(
+      `Updated product review ${review.id}. Replaced 1 picture; the card says so, and names the thread that did it.`,
+    );
+    const after = JSON.parse((await run(['show', review.id, '--json'])).stdout) as Decision;
+    const [fixed] = proofFiles();
+    expect(proofFiles()).toEqual([{ id: fixed!.id, decisionId: review.id, name: 'panel-fixed.png' }]);
+    expect(after.review!.proof).toMatchObject({
+      screenshots: [{ id: fixed!.id, name: 'panel-fixed.png', mimeType: 'image/png', sizeBytes: PNG.byteLength }],
+      checkedBy: { threadId: 'worker' },
+      replacements: [{ threadId: 'worker', screenshots: 1 }],
+    });
+    expect(after.review!.proof!.replacements).toHaveLength(1);
+    expect(Date.now() - after.review!.proof!.replacements[0]!.at).toBeLessThan(5_000);
+    // The new picture is served while the old one is gone, so the card is never blank.
+    const fetchProof = (id: string) =>
+      harness.behavior.fetchHttp('GET', proofFileUrl(id).replace('/api/v1/plugins/agent-harness/http', ''));
+    expect((await fetchProof(fixed!.id)).status).toBe(200);
+    expect((await fetchProof(before[0]!.id)).status).toBe(404);
+
+    // An edit that names no picture leaves the picture, its file and its record of replacement alone.
+    const textOnly = await run(['review', review.id, '--review-why', REASONS[3]!, '--json']);
+    expect(textOnly.exitCode).toBe(0);
+    const edited = JSON.parse(textOnly.stdout) as Decision;
+    expect(edited.review!.proof).toEqual(after.review!.proof);
+    expect(proofFiles().map((file) => file.name)).toEqual(['panel-fixed.png']);
+
+    // Each replacement is recorded newest first, and the list stops at five.
+    for (const [index, path] of [
+      '/tmp/panel-fixed-2.png',
+      '/tmp/shot-1.png',
+      '/tmp/shot-2.png',
+      '/tmp/shot-3.png',
+      '/tmp/shot-4.png',
+      '/tmp/shot-5.png',
+    ].entries()) {
+      const again = await run(['review', review.id, '--proof-screenshot', path, '--json']);
+      expect([index, again.exitCode]).toEqual([index, 0]);
+    }
+    const capped = JSON.parse((await run(['show', review.id, '--json'])).stdout) as Decision;
+    expect(capped.review!.proof!.replacements).toHaveLength(5);
+    expect(capped.review!.proof!.replacements[0]!.at).toBeGreaterThanOrEqual(capped.review!.proof!.replacements[4]!.at);
+    expect(capped.review!.proof!.screenshots.map((file) => file.name)).toEqual(['shot-5.png']);
+    expect(proofFiles().map((file) => file.name)).toEqual(['shot-5.png']);
+
+    // The same field through the RPC, then read back and answered: the round trip a script makes.
+    const viaRpc = (await call('setReviewDetails', { id: review.id, screenshots: ['/tmp/shot-4.png'] })) as Decision;
+    expect(viaRpc.review!.proof!.screenshots).toMatchObject([{ name: 'shot-4.png' }]);
+    expect(viaRpc.review!.proof!.replacements[0]).toMatchObject({ threadId: 'worker', screenshots: 1 });
+    expect(proofFiles().map((file) => file.name)).toEqual(['shot-4.png']);
+    expect((await run(['show', review.id])).stdout).toContain('checked:');
+    expect((await call('decideDecision', { id: review.id, answer: 'Looks good', decidedBy: 'user' })).status).toBe(
+      'decided',
+    );
+    // An answered review keeps the pictures it ended with, and refuses a new one.
+    const closed = await run(['review', review.id, '--proof-screenshot', '/tmp/shot-1.png']);
+    expect(closed.exitCode).not.toBe(0);
+    expect(closed.stderr).toContain('already answered');
+    expect(proofFiles().map((file) => file.name)).toEqual(['shot-4.png']);
+
+    // A review recorded before proof was required has nothing to replace: proof is recorded with the review.
+    const old = (await call('addDecision', {
+      threadId: 'worker',
+      question: 'Recorded before proof was required',
+      review: {
+        url: 'https://staging.example.com/old',
+        where: 'staging',
+        steps: ['Open the page and read the first row.'],
+        proof: { screenshots: ['/tmp/panel-fixed.png'] },
+        change: REASONS[1],
+        why: REASONS[3],
+        ask: REASONS[5],
+      },
+    })) as Decision;
+    await bb.storage.kv.set(`decision:${old.id}`, { ...old, review: { ...old.review, proof: null } });
+    const unproven = await run(['review', old.id, '--proof-screenshot', '/tmp/shot-1.png']);
+    expect(unproven.exitCode).not.toBe(0);
+    expect(unproven.stderr).toContain('has no proof yet, so there is no screenshot to replace');
+    expect(await call('withdrawDecision', { id: old.id })).toEqual({ withdrawn: true });
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});
+
 test("decisions sort by blocking, then their PM's goals; one decision can name its own goal by ID", async () => {
   const goal = (id: string, owner: string | null, text: string, extra: Partial<FakeGoal> = {}): FakeGoal => ({
     id,
@@ -1636,6 +1811,35 @@ test('only a current, exact click delivers once to the original thread, with imm
       brief: before.brief,
     });
     await expect(call('setDecisionBrief', { id, brief: 'Other' })).rejects.toThrow('closed');
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});
+
+test('replacing the pictures on a merge review moves its revision, so the offer that quoted the old evidence is refused', async () => {
+  const { harness, sent, add, run, call, click, show } = mergeHost();
+  try {
+    const { id, review } = JSON.parse((await add()).stdout);
+    const offer = review.merge;
+    // The same path is read again, so the card gets a fresh picture of the same walk instead of a stale one.
+    const replaced = await run(['review', id, '--proof-screenshot', '/tmp/check.png']);
+    expect(replaced.exitCode).toBe(0);
+    const current = await show(id);
+    expect(current.review!.merge!.pins).toEqual(offer.pins);
+    expect(current.review!.merge!.revision).not.toBe(offer.revision);
+    expect(current.review!.proof!.replacements[0]).toMatchObject({ threadId: 'worker', screenshots: 1 });
+    expect(current.review!.proof!.links).toHaveLength(1);
+    // An approval that quoted the old revision is refused, and nothing is sent.
+    expect((await click({ id, offer })).status).toBe(409);
+    expect(sent).toHaveLength(0);
+    // The current offer is the one that works, and only once.
+    expect((await click({ id, offer: current.review!.merge })).status).toBe(200);
+    expect(sent).toHaveLength(1);
+    // A review holding a merge approval stays unwritable, through the command and the RPC.
+    const closed = await run(['review', id, '--proof-screenshot', '/tmp/check.png']);
+    expect(closed.exitCode).not.toBe(0);
+    expect(closed.stderr).toContain('This merge review is already closed.');
+    await expect(call('setReviewDetails', { id, screenshots: ['/tmp/check.png'] })).rejects.toThrow('already closed');
   } finally {
     await harness.lifecycle.dispose();
   }

@@ -27,6 +27,7 @@ import { DecisionBriefing } from '../plugin/decisions/card-blocks';
 import type { ListedDecision } from '../plugin/decisions/contract';
 import { DecisionPoints, PointsBoard } from '../plugin/decisions/points-view';
 import { addDays, pointsGrid, type PointsDay } from '../plugin/decisions/points';
+import { ProofLine } from '../plugin/decisions/review-view';
 
 const root = path.resolve(import.meta.dir, '..');
 const outDir = path.join(root, '.agent-harness', 'visual');
@@ -120,6 +121,22 @@ const samplePoints = () => {
 };
 
 const card = (html: string) => `<div class="decision-card">${html}</div>`;
+/**
+ * One review's proof, as the card draws it: who checked it and when, whether its pictures were replaced in
+ * place, and the buttons the user opens it with.
+ */
+const PROOF = {
+  checkedAt: Date.now() - 9 * 60_000,
+  checkedBy: { threadId: 'thr_coder', title: 'Coder: Related accounts (sources card)' },
+  note: 'Walked the step as the test admin',
+  screenshots: [
+    { id: 'shot-panel', name: 'related-panel.png', mimeType: 'image/png', sizeBytes: 184_320 },
+    { id: 'shot-empty', name: 'related-panel-empty.png', mimeType: 'image/png', sizeBytes: 140_288 },
+  ],
+  replacements: [{ at: Date.now() - 4 * 60_000, threadId: 'thr_coder', screenshots: 2 }],
+  videos: [],
+  links: [{ label: 'Walkthrough', url: 'https://example.test/walkthrough' }],
+};
 const open = (html: string) => html.replace('<details class="decision-build"', '<details class="decision-build" open');
 
 type State = {
@@ -444,6 +461,17 @@ const cardStates: State[] = [
       <PointsBoard projectId={null} today={SAMPLE_TODAY} data={samplePoints()} />,
     )}</div>`,
   },
+  {
+    id: 'proof-updated',
+    title: 'A review whose pictures were replaced',
+    note: 'The card says the evidence moved and when; the thread that replaced it is in the tooltip.',
+    html: card(
+      // The handlers are dropped from static markup; they are here so the whole line draws, buttons included.
+      `<div class="review-proof-block">${renderToStaticMarkup(
+        <ProofLine proof={PROOF} now={Date.now()} onPlay={() => {}} onOpen={() => {}} />,
+      )}</div>`,
+    ),
+  },
 ];
 
 const tokens = `:root{color-scheme:dark;
@@ -624,7 +652,7 @@ font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}h1{font-siz
 text-transform:uppercase;letter-spacing:.05em}p{margin:0 0 10px;color:#9aa3ad}img,video{display:block;width:100%;height:auto;border:1px solid #2a2f35;border-radius:8px}
 a{color:#7db4f5}</style></head><body>
 <h1>Decisions: the states this build draws</h1>
-<p>Rendered by <code>bun run visual:report</code> from <code>plugin/decisions/card-blocks.tsx</code>, the real panel in <code>plugin/decisions/decisions-view.tsx</code> mounted with a fake sidebar of two projects, and the plugin's own stylesheets. ${new Date().toLocaleString()}</p>
+<p>Rendered by <code>bun run visual:report</code> from <code>plugin/decisions/card-blocks.tsx</code>, <code>plugin/decisions/points-view.tsx</code>, <code>plugin/decisions/review-view.tsx</code>, <code>plugin/decisions/decisions-view.tsx</code> mounted with a fake sidebar of two projects, and the plugin's own stylesheets. ${new Date().toLocaleString()}</p>
 ${clip ? `<h2>One clip</h2><video src="${path.basename(clip)}" controls loop muted playsinline></video>` : ''}
 ${states.map((state, index) => `<h2>${index + 1}. ${state.title}</h2><p>${state.note}</p><img src="${state.id}.png" alt="${state.title}">`).join('\n')}
 </body></html>`,

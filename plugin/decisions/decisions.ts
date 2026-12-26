@@ -8,6 +8,7 @@ import {
   decisionsContract,
   PROOF_LINKS_MAX,
   PROOF_MAX_AGE_MS,
+  PROOF_REPLACEMENTS_MAX,
   PROOF_SCREENSHOT_MAX_BYTES,
   PROOF_SCREENSHOTS_MAX,
   PROOF_VIDEO_MAX_BYTES,
@@ -362,6 +363,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     );
   }
   type ProofInput = {
+    /** Replace the review's screenshots. Omitted, its screenshots stay as they are. */
     screenshots?: string[];
     videos?: { label: string; path: string; stepAt?: number[] }[];
     links?: { label: string; url: string }[];
@@ -880,6 +882,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
                   checkedBy: proof.checkedBy,
                   note: proof.note,
                   screenshots: proofs.put(id, proof.screenshots),
+                  replacements: [],
                   videos: storeVideos(id, proof.videos),
                   links: proof.links,
                 },
@@ -928,6 +931,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
       change,
       why,
       ask,
+      screenshots,
       videos,
       links,
       proofThreadId,
@@ -936,6 +940,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
       change?: string;
       why?: string;
       ask?: string;
+      screenshots?: NonNullable<ProofInput['screenshots']>;
       videos?: NonNullable<ProofInput['videos']>;
       links?: NonNullable<ProofInput['links']>;
       proofThreadId?: string | null;
@@ -945,13 +950,23 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
       if (decision.status !== 'open')
         throw new Error(`Review ${id} is already answered, so nobody would see the change.`);
       const review = decision.review;
+      // There is a proof to add to, or one to correct. A review recorded before proof was required has neither.
+      if (screenshots && !review.proof)
+        throw new Error(
+          `Review ${id} has no proof yet, so there is no screenshot to replace. Proof is recorded with the review: withdraw it and record it again with --proof-screenshot.`,
+        );
       if (links && !videos && !review.proof)
         throw new Error(
           `Review ${id} has no proof yet. A link adds to a screenshot or a video and never stands in for one: pass a video with it.`,
         );
+      // The files are read from the machine of the thread named here, so a stale, wrong or huge one fails before anything is saved.
       const added =
-        videos || links
-          ? await readProof({ videos, links, threadId: proofThreadId }, decision.threadId, review.steps.length)
+        screenshots || videos || links
+          ? await readProof(
+              { screenshots, videos, links, threadId: proofThreadId },
+              decision.threadId,
+              review.steps.length,
+            )
           : null;
       const base =
         review.proof ??
@@ -960,20 +975,40 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
           checkedBy: added.checkedBy,
           note: null,
           screenshots: [],
+          replacements: [],
           videos: [],
           links: [],
         });
-      const replaced = videos && base ? base.videos.flatMap((video) => (video.id ? [video.id] : [])) : [];
+      const replaced = base
+        ? [
+            ...(videos ? base.videos.flatMap((video) => (video.id ? [video.id] : [])) : []),
+            ...(screenshots ? base.screenshots.flatMap((file) => (file.id ? [file.id] : [])) : []),
+          ]
+        : [];
       const proof =
         base && added
           ? {
               ...base,
-              ...(videos
-                ? { videos: storeVideos(id, added.videos), checkedAt: Math.max(base.checkedAt, added.checkedAt) }
+              ...(videos ? { videos: storeVideos(id, added.videos) } : {}),
+              ...(screenshots
+                ? {
+                    screenshots: proofs.put(id, added.screenshots),
+                    // The evidence moved after the user may already have looked at it, so the card says so.
+                    replacements: [
+                      {
+                        at: Date.now(),
+                        threadId: proofThreadId ?? decision.threadId,
+                        screenshots: added.screenshots.length,
+                      },
+                      ...base.replacements,
+                    ].slice(0, PROOF_REPLACEMENTS_MAX),
+                  }
                 : {}),
               ...(links ? { links: added.links } : {}),
+              ...(videos || screenshots ? { checkedAt: Math.max(base.checkedAt, added.checkedAt) } : {}),
             }
           : base;
+      // An open review with a merge offer gets a new revision here, so an approval that quoted the old evidence is refused.
       const updated = await save({
         ...decision,
         review: {
@@ -984,6 +1019,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
           proof,
         },
       });
+      // Only after the save: a refused save must leave every file it named still readable.
       proofs.delete(replaced);
       changed();
       return updated;
@@ -1287,6 +1323,8 @@ const REVIEW_OPTION: Record<string, string> = {
   ask: '--review-ask',
   'review.url': '--review-url',
   'review.where': '--review-where',
+  screenshots: '--proof-screenshot',
+  'proof.screenshots': '--proof-screenshot',
   question: '--question',
   summary: '--summary',
   merges: '--merges',
@@ -1315,9 +1353,15 @@ function labeled(value: string, option: string, example: string) {
     });
   return { label: value.slice(0, at).trim(), rest: value.slice(at + 4).trim() };
 }
-type ProofOptions = { 'proof-video': string[]; 'proof-step-at': string[]; 'proof-link': string[] };
-/** The proof videos and links a command names, with each video's step times attached by its label. */
+type ProofOptions = {
+  'proof-screenshot': string[];
+  'proof-video': string[];
+  'proof-step-at': string[];
+  'proof-link': string[];
+};
+/** The proof screenshots, videos and links a command names, with each video's step times attached by its label. */
 function proofOptions(options: ProofOptions) {
+  const screenshots = options['proof-screenshot'];
   const videos = options['proof-video'].map((value) => labeled(value, '--proof-video', 'After :: /tmp/walk/after.mp4'));
   const stepAt = options['proof-step-at'].map((value) => labeled(value, '--proof-step-at', 'After :: 1.5,6.9,12.2'));
   for (const { label } of stepAt) {
@@ -1332,6 +1376,7 @@ function proofOptions(options: ProofOptions) {
     }
   }
   return {
+    screenshots,
     videos: videos.map(({ label, rest }) => {
       const times = stepAt
         .find((entry) => entry.label.toLowerCase() === label.toLowerCase())
@@ -1459,6 +1504,19 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
       placeholder: 'text',
       description: `${required ? 'Required for a product review' : 'Sets'} "${REVIEW_REASONS[key].label}" on the card: ${REVIEW_REASONS[key].says}; ${REVIEW_REASON_MIN} to ${REVIEW_REASON_MAX} characters`,
     }) as const;
+  const PROOF_SCREENSHOT = {
+    type: 'string',
+    repeatable: true,
+    aliases: ['proof-screenshots', 'checked-screenshot', 'screenshot'],
+    placeholder: 'path',
+    description: `A screenshot of the expected result, taken in your own signed-in browser run right after you walked the steps. A product review needs at least one screenshot or one --proof-video. An absolute path on this machine; PNG, JPEG or WebP; taken in the last 2 hours; repeat for up to ${PROOF_SCREENSHOTS_MAX}. It is copied into BB`,
+  } as const;
+  /** The same files on an open review: passing them replaces the pictures the user may already have looked at. */
+  const PROOF_SCREENSHOT_REPLACE = {
+    ...PROOF_SCREENSHOT,
+    aliases: ['proof-screenshots', 'screenshot'],
+    description: `Replaces this review's screenshots: an absolute path on this machine for each picture; PNG, JPEG or WebP; taken in the last 2 hours; at most ${PROOF_SCREENSHOTS_MAX}, each at most ${PROOF_SCREENSHOT_MAX_BYTES / 1_000_000} MB. The old files are deleted after the save, and the card says the pictures were replaced and by which thread. Without it the screenshots stay`,
+  } as const;
   const PROOF_VIDEO = {
     type: 'string',
     repeatable: true,
@@ -1621,13 +1679,7 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
           type: 'string',
           description: 'Unique passing verification attempt ID. Local merge only, never push or deploy',
         },
-        'proof-screenshot': {
-          type: 'string',
-          repeatable: true,
-          aliases: ['proof-screenshots', 'checked-screenshot', 'screenshot'],
-          placeholder: 'path',
-          description: `A screenshot of the expected result, taken in your own signed-in browser run right after you walked the steps. A product review needs at least one screenshot or one --proof-video. An absolute path on this machine; PNG, JPEG or WebP; taken in the last 2 hours; repeat for up to ${PROOF_SCREENSHOTS_MAX}. It is copied into BB`,
-        },
+        'proof-screenshot': PROOF_SCREENSHOT,
         'proof-video': PROOF_VIDEO,
         'proof-step-at': PROOF_STEP_AT,
         'proof-link': PROOF_LINK,
@@ -1744,7 +1796,7 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
                 ...reasons,
                 ...(merge ? { merge } : {}),
                 // The proof files are on the machine that runs this command, which is the invoking thread's machine.
-                proof: { screenshots: proofScreenshots, ...proofFiles, note: proofNote, threadId: ctx.threadId },
+                proof: { ...proofFiles, note: proofNote, threadId: ctx.threadId },
               }
             : undefined,
           ...(input.options['no-goal']
@@ -1902,31 +1954,33 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
     }),
     'decisions review': cliCommand({
       summary:
-        'Add to an open product review: what changed, why, what you need from the user, or proof videos and links',
+        'Add to an open product review: what changed, why, what you need from the user, or its proof screenshots, videos and links',
       description:
-        'Use it for a review that was recorded without its reason, which the card shows as "No reason given", or to add a recording after the fact. Only the options you pass change. Videos replace the review\'s videos.',
+        'Use it for a review that was recorded without its reason, which the card shows as "No reason given", or to add a recording after the fact, or to replace a picture that went stale. Only the options you pass change. Videos replace the review\'s videos, and screenshots replace its screenshots.',
       positionals: [{ ...ID, description: "The review's ID, such as dec_1a2b3c4d" }],
       options: {
         'review-change': reasonOption('change', ['what-changed', 'change'], false),
         'review-why': reasonOption('why', ['why'], false),
         'review-ask': reasonOption('ask', ['need', 'review-need'], false),
+        'proof-screenshot': PROOF_SCREENSHOT_REPLACE,
         'proof-video': PROOF_VIDEO,
         'proof-step-at': PROOF_STEP_AT,
         'proof-link': PROOF_LINK,
         json,
       },
       async run(input, ctx) {
-        const { videos, links } = proofOptions(input.options);
+        const { screenshots, videos, links } = proofOptions(input.options);
         const change = {
           change: input.options['review-change'],
           why: input.options['review-why'],
           ask: input.options['review-ask'],
+          ...(screenshots.length ? { screenshots } : {}),
           ...(videos.length ? { videos } : {}),
           ...(links.length ? { links } : {}),
         };
         if (Object.values(change).every((value) => value === undefined))
           throw new PluginCliError(
-            'nothing to change: pass at least one of --review-change, --review-why, --review-ask, --proof-video, --proof-link',
+            'nothing to change: pass at least one of --review-change, --review-why, --review-ask, --proof-screenshot, --proof-video, --proof-link',
             { code: 'missing_required', hint: `${REASON_EXAMPLE} ${REVIEW_SKILL}` },
           );
         // The videos are on the machine that runs this command, which is the invoking thread's machine.
@@ -1945,11 +1999,15 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
         const still = (Object.keys(REVIEW_REASONS) as (keyof typeof REVIEW_REASONS)[])
           .filter((key) => !review[key])
           .map((key) => REVIEW_REASONS[key].option);
+        const replaced = screenshots.length
+          ? `Replaced ${count(screenshots.length, 'picture')}; the card says so, and names the thread that did it.`
+          : '';
+        const next = [replaced, still.length ? `Still missing: ${still.join(', ')}.` : ''].filter(Boolean).join(' ');
         return {
           exitCode: 0,
           stdout: input.options.json
             ? JSON.stringify(decision)
-            : `Updated product review ${decision.id}.${still.length ? ` Still missing: ${still.join(', ')}.` : ' The card shows what changed, why, and what you need.'}`,
+            : `Updated product review ${decision.id}. ${next || 'The card shows what changed, why, and what you need.'}`,
         };
       },
     }),

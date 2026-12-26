@@ -298,6 +298,14 @@ bb agent-harness decisions review dec_1a2b3c4d --review-change '…' --review-wh
 
 `bb agent-harness decisions review` changes only the options you pass. It also takes `--proof-video`, `--proof-step-at` and `--proof-link`, and it works only on an open review.
 
+It also replaces the screenshots when a picture went stale, for example after a CSS fix:
+
+```sh
+bb agent-harness decisions review dec_1a2b3c4d --proof-screenshot /tmp/related-panel-fixed.png
+```
+
+`--proof-screenshot` replaces the whole list, under the same rules as on `add`: an absolute path on the machine where you run the command, PNG, JPEG or WebP, at most 4 MB each, at most 4 of them, and taken in the last 2 hours. So walk the steps again and take the picture again: a file from the earlier run is refused, and so is one that is not an image. A refusal saves nothing, so the card keeps the pictures it had. On a review whose picture was replaced, the card says **Pictures replaced 4m ago**, and the thread that did it is in the tooltip: the user must be able to see that the evidence moved. On a verified merge review the replacement also changes the merge revision, so an approval that quoted the old evidence is refused; the user clicks the current button again. An answered review, or one that already holds a merge approval, takes no change: record a new review instead.
+
 ### Check it yourself first, and keep the proof
 
 Right before you record a review, walk it the way the user will:
