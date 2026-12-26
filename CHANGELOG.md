@@ -38,6 +38,11 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ### Changed
 
+- The `adhd` skill is folded into `plain-communication`: summaries, the one
+  compact visual, and the rewrite rule now live in one skill, so a request no
+  longer depends on the user naming ADHD. `plain-communication` also says to show
+  the shape when an answer is about how things relate, rather than listing
+  identifiers in a sentence.
 - Decision and review cards draw four labelled blocks (summary, what changes,
   what passed, where and if you wait), one bordered row per fact, and no
   expandable section; technical facts live in `--context`, which `decisions

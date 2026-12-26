@@ -116,6 +116,11 @@ full message.
 - Skip it when the answer is already clear in one or two sentences. Avoid
   decorative icons, walls of bold text, elaborate diagrams and repeating the
   explanation below the visual.
+- When the answer is about how things relate — branches, commits, states, a run
+  of steps, a file tree — show the shape before naming the parts: a small tree,
+  a lane diagram, or a before/after table. A sentence that lists several related
+  identifiers makes the reader hold the shape in their head; the picture carries
+  it, and the text then says only what the picture does not.
 
 ## Rewrite an earlier answer when asked
 
@@ -148,3 +153,5 @@ full message.
 - Is every not, never, no, only and except still there? Is every code span,
   path, number and error verbatim?
 - Does any sentence have two readings? Make it a full sentence.
+- Three or more related identifiers in a row (SHAs, commits, files)? Does
+  something show how they relate, or must the reader build that from the sentence?
