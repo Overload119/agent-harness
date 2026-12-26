@@ -151,6 +151,67 @@ to 6 run in the trial checkout.
    bun run release:status
    ```
 
+## The SDK pin
+
+The pin is the SDK the plugin is typed and tested against, and BB shims its own
+copies of the SDK and the UI packages at runtime. So the pin follows the bb the
+plugin is run in, never npm's newest release: a newer pin than the local bb makes
+`bun run test:all` fail `sdk` as "older than the pinned", and an older pin makes
+it SKIPPED, which `--strict` counts as a failure. Bump the pin in the candidate,
+before the release, never after it.
+
+1. Look at what the local bb ships and at the drift:
+
+   ```sh
+   bb --version
+   bb plugin types --check .
+   ```
+
+   The check names the pin, the host, and every shimmed package whose declared
+   version is behind (`sonner`, `vaul`, the portal radix families, ...).
+
+2. Re-pin to that bb, in the candidate checkout or a worktree based on
+   `refs/heads/release/<version>`:
+
+   ```sh
+   bb plugin types .          # rewrites the pin and the shimmed devDependencies
+   bun install                # bun.lock
+   npm install --package-lock-only --ignore-scripts   # package-lock.json
+   ```
+
+   Commit `package.json` and both lockfiles together. The Mermaid bundle's stamp
+   hashes `bun.lock`, so any dependency change rebuilds it:
+
+   ```sh
+   AH_REBUILD_SKILL_BUNDLES=1 bun run export:skills
+   ```
+
+   Commit the rebuilt `dist/plugin-skills/ah-mermaid/scripts/render-mermaid.ts`
+   and its `.build.json` too, or the distribution test fails.
+
+3. Fix what the new declarations report, then gate:
+
+   ```sh
+   bun run typecheck:plugin
+   bun run test:all --strict
+   bun run precommit
+   ```
+
+   Read the SDK's own `bundled-types/` for the renamed entry points. A package
+   bb shims at runtime may need a test-DOM global it did not need before (the
+   0.6.255 radix packages read `EventTarget` and `Document` from `globalThis`).
+
+4. Raise `engines.bb` and `engines.bbPluginSdk` to the bb release that ships the
+   new pin. A pin bump is a support change: `bb plugin outdated` then reports
+   "requires newer bb" to anyone below it, and an older bb would silently ignore
+   an entry point the plugin now calls.
+
+5. Write it in `## [Unreleased]` under **Upgrade**, the way the notes for the
+   previous release state the minimum bb and the pin.
+
+A pin that is behind the local bb is the honest state only while the plugin is
+not released: the `sdk` step says what to do and `--strict` stops the release.
+
 ## Marketplace listing
 
 The repository is not listed yet. Listing is self-service and needs all of these:
