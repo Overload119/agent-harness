@@ -444,6 +444,21 @@ what a user sees; a change with no picture in that list has no visual proof. It
 needs Chrome, Chromium or a Playwright Chromium: without one it exits 3 and the
 `visual` step of `test:all` reports SKIPPED, never a pass.
 
+### Press it, don't read it
+
+`bun run preview` serves the built `dist/app.js` and `dist/app.css` to a page that mounts the Decisions tab through
+the SDK's test runtime (`installTestPluginRuntime` and `renderSlot`, the same calls the component tests make), with the
+plugin's own handlers registered on `createFakePluginHost`. The panel's RPC crosses over HTTP to those handlers, and a
+server invalidation reaches the page over a WebSocket, the way BB's realtime channel reaches the app, so a click runs
+the real `decideDecision` and the list refreshes on its own. It seeds two threads and one open review in a temp database
+that is deleted when the process stops; it never reads or writes your BB data directory. The page says what it is in its
+own header. `bun run test:preview` is its smoke check, which also loads the page in a headless browser when one is
+installed and reports that step SKIPPED when none is.
+
+It is a dev tool, not a test step: it is not in `test:all`, it installs nothing, and it is not part of the plugin
+bundle. It shows one tab of the plugin and no window layout; a question about how BB itself draws or arbitrates
+needs a live BB.
+
 A finished task ends with an artifact the user can look at and a **decision** they
 can answer, not with a diff. Put the pictures on the artifact (`ffmpeg` writes the
 clip; `open-artifacts` or the review page shows them) and attach it to a decision
