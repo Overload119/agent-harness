@@ -279,6 +279,31 @@ const selection = (view: 'decisions' | 'org', scope: 'project' | 'family' | 'all
  * the fake sidebar above, then read back as markup. Nothing is installed into BB and no user data is read.
  */
 async function panelStates(): Promise<State[]> {
+  // Mounting the panel leaves two kinds of long timer behind: the SDK's query cache schedules its own 5-minute
+  // garbage collection as soon as a query is created or dropped, and the panel's clock ticks every 30 s. Nothing
+  // needs either once the last panel is unmounted, and Bun keeps the process alive for a live timer, which once
+  // made this step take 300 s. They are recorded as they are made, and cleared before this function returns.
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const intervals: ReturnType<typeof setInterval>[] = [];
+  const nativeSetTimeout = globalThis.setTimeout;
+  const nativeSetInterval = globalThis.setInterval;
+  const LONG_TIMER_MS = 30_000;
+  globalThis.setTimeout = ((handler: TimerHandler, ms?: number, ...rest: unknown[]) => {
+    const timer = nativeSetTimeout(handler as never, ms, ...rest);
+    if ((ms ?? 0) >= LONG_TIMER_MS) timers.push(timer);
+    return timer;
+  }) as unknown as typeof setTimeout;
+  globalThis.setInterval = ((handler: TimerHandler, ms?: number, ...rest: unknown[]) => {
+    const timer = nativeSetInterval(handler as never, ms, ...rest);
+    if ((ms ?? 0) >= LONG_TIMER_MS) intervals.push(timer);
+    return timer;
+  }) as unknown as typeof setInterval;
+  const stopLongTimers = () => {
+    for (const timer of timers.splice(0)) clearTimeout(timer);
+    for (const timer of intervals.splice(0)) clearInterval(timer);
+    globalThis.setTimeout = nativeSetTimeout;
+    globalThis.setInterval = nativeSetInterval;
+  };
   const { Window } = await import('happy-dom');
   const window = new Window();
   const globals: Record<string, unknown> = {
@@ -344,14 +369,14 @@ async function panelStates(): Promise<State[]> {
       {
         id: 'hierarchy-project',
         title: 'The hierarchy draws the project the panel is scoped to',
-        note: 'Only the threads of Agent Harness: the other project and its PM are not in the chart.',
+        note: 'The same three tabs as the lists, counting the threads each scope draws: the other project and its PM are not in the chart.',
         html: await draw('thr_coder', selection('org', 'project')),
         panel: true,
       },
       {
         id: 'hierarchy-everywhere',
         title: 'A reader the scope leaves out gets the whole chart',
-        note: 'No list holds this thread, so no project can be read for it: the chart draws all five threads instead of none.',
+        note: 'No list holds this thread, so no project can be read for it: the chart draws all five threads, and one line says why it is not filtered.',
         html: await draw('thr_archived', selection('org', 'project')),
         panel: true,
       },
@@ -361,6 +386,7 @@ async function panelStates(): Promise<State[]> {
     if (previousCleanup === undefined) delete process.env.RTL_SKIP_AUTO_CLEANUP;
     else process.env.RTL_SKIP_AUTO_CLEANUP = previousCleanup;
     await window.happyDOM.close();
+    stopLongTimers();
     for (const key of Object.keys(globals)) {
       if (before[key]) Object.defineProperty(globalThis, key, before[key]!);
       else Reflect.deleteProperty(globalThis, key);
@@ -555,6 +581,14 @@ async function video(dir: string, files: string[]): Promise<string | null> {
   return out;
 }
 
+/** When the run began, so the step can report and police its own duration. */
+const started = Date.now();
+/**
+ * How long this may take. It takes about 5 s on the machine that wrote it; five minutes once made this step one
+ * people skip, and a step that is skipped is no gate. Over the budget the step fails, with what to look for.
+ */
+const BUDGET_MS = 20_000;
+
 const argv = process.argv.slice(2);
 const keep = argv.includes('--keep');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -608,7 +642,18 @@ if (!keep)
   for (const old of (await readdir(outDir)).filter((name) => name !== stamp))
     await rm(path.join(outDir, old), { recursive: true, force: true });
 
+const elapsed = Date.now() - started;
 console.log(
-  `visual: ${states.length} states → ${path.join(dir, 'index.html')}${clip ? `, ${path.basename(clip)}` : ' (no ffmpeg: no clip)'}`,
+  `visual: ${states.length} states in ${(elapsed / 1000).toFixed(1)} s → ${path.join(dir, 'index.html')}${clip ? `, ${path.basename(clip)}` : ' (no ffmpeg: no clip)'}`,
 );
 for (const file of files) console.log(`  ${file}`);
+// The pictures are written either way; the step still fails, because a gate that waits is a gate people skip.
+if (elapsed > BUDGET_MS) {
+  console.error(
+    `visual: FAILED: this run took ${(elapsed / 1000).toFixed(1)} s, over its ${BUDGET_MS / 1000} s budget. ` +
+      'The pictures above are written, but something in this script waited instead of working: look for a timer left ' +
+      'live by a mounted panel (the query cache schedules one that lasts minutes), a promise the fake host never ' +
+      'answers, or a browser process that does not exit. Fix the wait, do not raise the budget.',
+  );
+  process.exit(4);
+}

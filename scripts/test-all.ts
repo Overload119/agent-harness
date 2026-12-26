@@ -20,6 +20,9 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dir, '..');
 
+/** A ceiling for the pictures step, over the 20 s budget `visual:report` polices itself with. */
+const VISUAL_TIMEOUT_MS = 30_000;
+
 type Status = 'passed' | 'failed' | 'skipped';
 type Result = { status: Status; detail?: string };
 type ExecResult = { exitCode: number; output: string };
@@ -27,18 +30,34 @@ type ExecResult = { exitCode: number; output: string };
 const passed = (): Result => ({ status: 'passed' });
 const skipped = (detail: string): Result => ({ status: 'skipped', detail });
 
-/** Runs a command in this checkout and streams its output, so a failure is visible where it happens. */
-async function exec(command: string[], options: { capture?: boolean } = {}): Promise<ExecResult> {
+/**
+ * Runs a command in this checkout and streams its output, so a failure is visible where it happens.
+ * `timeoutMs` kills it, for a step that can finish its work and then wait on something it left behind
+ * instead of exiting: without it, such a step hangs for as long as that thing lives.
+ */
+async function exec(
+  command: string[],
+  options: { capture?: boolean; timeoutMs?: number } = {},
+): Promise<ExecResult & { timedOut: boolean }> {
   const child = Bun.spawn(command, {
     cwd: root,
     stdin: 'inherit',
     stdout: options.capture ? 'pipe' : 'inherit',
     stderr: options.capture ? 'pipe' : 'inherit',
   });
-  const output = options.capture
-    ? (await new Response(child.stdout).text()) + (await new Response(child.stderr).text())
-    : '';
-  return { exitCode: await child.exited, output };
+  const reading = options.capture
+    ? (async () => (await new Response(child.stdout).text()) + (await new Response(child.stderr).text()))()
+    : Promise.resolve('');
+  let timedOut = false;
+  const timer = options.timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        child.kill();
+      }, options.timeoutMs)
+    : null;
+  const exitCode = await child.exited;
+  if (timer) clearTimeout(timer);
+  return { exitCode, output: await reading, timedOut };
 }
 
 /** `git status` for tracked files only; empty when this checkout is not a Git repository. */
@@ -144,8 +163,18 @@ const steps: Step[] = [
     title: 'pictures of the changed screens: bun run visual:report',
     run: async () => {
       // The pictures are the point of this step, so a state that cannot be drawn is not a pass. A machine
-      // with no browser skips it with that reason; `--strict` counts the skip as a failure.
-      const report = await exec(['bun', 'run', 'visual:report'], { capture: true });
+      // with no browser skips it with that reason; `--strict` counts the skip as a failure. The run is also
+      // held to a wall clock: this step once took 300 s because the script waited on a timer it had left live,
+      // and a gate that takes five minutes is a gate people skip. `visual:report` polices its own work at
+      // 20 s; this kills a run that finished its work and then failed to exit.
+      const report = await exec(['bun', 'run', 'visual:report'], { capture: true, timeoutMs: VISUAL_TIMEOUT_MS });
+      if (report.timedOut) {
+        console.log(report.output);
+        return {
+          status: 'failed',
+          detail: `killed after ${VISUAL_TIMEOUT_MS / 1000} s: the script waited instead of working or exiting`,
+        };
+      }
       if (report.exitCode === 0) {
         console.log(
           report.output
