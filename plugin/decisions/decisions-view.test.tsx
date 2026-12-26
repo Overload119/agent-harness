@@ -1041,6 +1041,22 @@ test('a review shows who checked it, keeps the proof behind a click, and sends p
           },
         },
       }),
+      // Its picture was replaced in place, so the quiet line says that the evidence moved and which thread moved it.
+      decision('dec_updated', 'coder', 'Related accounts, picture replaced', {
+        review: {
+          url: 'https://x.example/fixed',
+          where: 'staging, signed in as the test admin',
+          steps: ['Open Related accounts; the panel now fits its frame.'],
+          proof: {
+            checkedAt: checkedAt.getTime(),
+            checkedBy: { threadId: 'coder', title: 'Coder: Related accounts' },
+            note: null,
+            screenshots: [{ id: 'file-3', name: 'fixed.png', mimeType: 'image/png', sizeBytes: 72 }],
+            // Four minutes ago by the clock the card reads, so the line does not depend on the time of day the test runs.
+            replacements: [{ at: Date.now() - 4 * 60_000, threadId: 'coder', screenshots: 1 }],
+          },
+        },
+      }),
     ];
     const writes: unknown[] = [];
     const uploads: { projectId: string; name: string }[] = [];
@@ -1115,6 +1131,12 @@ test('a review shows who checked it, keeps the proof behind a click, and sends p
         `Checked ${new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(checkedAt)} by Coder: Related accounts (sources card)`,
       );
       expect(proof.querySelector('button')?.textContent).toBe('View proof (2)');
+      // A review whose picture was replaced says so in the same line, with the thread that did it in the tooltip.
+      const updated = window.document.querySelector('.review-card[data-decision-id="dec_updated"] .review-proof')!;
+      const moved = updated.querySelector('.review-proof-updated')!;
+      expect(moved.textContent).toBe('Pictures updated 4m ago');
+      expect(moved.getAttribute('title')).toContain('by thread coder');
+      expect(card.querySelector('.review-proof-updated')).toBeNull();
       expect(window.document.querySelector(`img[src="${proofFileUrl('file-1')}"]`)).toBeNull();
       await act(async () => proof.querySelector<HTMLButtonElement>('button')!.click());
       await waitFor(() => expect(window.document.querySelector(`img[src="${proofFileUrl('file-1')}"]`)).not.toBeNull());

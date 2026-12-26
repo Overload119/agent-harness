@@ -629,6 +629,10 @@
   color: #d97706;
   font-weight: 600;
 }
+/* The pictures were replaced after the review was recorded: the line says so, so the user can tell the evidence moved. */
+.review-proof-updated {
+  font-weight: 600;
+}
 .review-reason {
   display: flex;
   flex-direction: column;

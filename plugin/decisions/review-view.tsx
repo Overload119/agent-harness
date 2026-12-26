@@ -89,9 +89,69 @@ function ClipThumb({ clip, onPlay }: { clip: ProofClip; onPlay(): void }) {
 }
 
 /**
+ * The quiet line on a review's card: when its proof was checked and by which thread, whether its pictures were
+ * replaced in place after the review was recorded, and the ways into the files. It draws no BB component, so
+ * `bun run visual:report` shows the same line from this code.
+ */
+export function ProofLine({
+  proof,
+  now,
+  onPlay,
+  onOpen,
+}: {
+  proof: ReviewProof;
+  now: number;
+  /** Opens the player. Omitted when the line is drawn outside the card, which has nothing to play. */
+  onPlay?: () => void;
+  /** Opens the lightbox at one screenshot. Omitted when the line is drawn outside the card. */
+  onOpen?: (index: number) => void;
+}) {
+  const by = proof.checkedBy.title ?? 'the recording thread';
+  const replaced = proof.replacements?.[0];
+  const count = proof.screenshots.filter((file) => file.id).length;
+  const clips = proof.videos.filter((file) => file.id).length;
+  return (
+    <p className="review-proof" data-checked="true">
+      <span title={`${dateFormat.format(proof.checkedAt)}${proof.note ? ` · ${proof.note}` : ''}`}>
+        Checked {checkedWhen(proof.checkedAt, now)} by {by}
+      </span>
+      {replaced && (
+        <span
+          className="review-proof-updated"
+          title={`Replaced ${dateFormat.format(replaced.at)} by thread ${replaced.threadId}, which walked the steps again`}
+        >
+          Pictures updated {formatIdle(now - replaced.at)} ago
+        </span>
+      )}
+      {clips > 0 && onPlay && (
+        <button type="button" className="decisions-link" onClick={onPlay}>
+          {clips > 1 ? 'Play side by side' : 'Play'}
+        </button>
+      )}
+      {count > 0 && onOpen && (
+        <button type="button" className="decisions-link" onClick={() => onOpen(0)}>
+          {clips ? `Screenshots (${count})` : `View proof${count > 1 ? ` (${count})` : ''}`}
+        </button>
+      )}
+      {!count && !clips && (
+        <span className="brief-page-error" title="The proof files are not in the proof store.">
+          Proof file missing
+        </span>
+      )}
+      {proof.links.map((link) => (
+        <a key={link.url} className="decisions-link" href={link.url} target="_blank" rel="noopener noreferrer">
+          {link.label} →
+        </a>
+      ))}
+    </p>
+  );
+}
+
+/**
  * What the recording agent kept from its own walk of the steps: a thumbnail for each recording, then the quiet
  * line that says who checked and when, with the player, the screenshots and any proof link behind a click. The
- * user judges the work by trying it, so the screenshots stay closed until asked for.
+ * user judges the work by trying it, so the screenshots stay closed until asked for. When the pictures were
+ * replaced after the review was recorded, the line says so: the evidence moved, and that is not hidden.
  */
 function Proof({
   proof,
@@ -131,44 +191,25 @@ function Proof({
           ))}
         </div>
       )}
-      <p className="review-proof" data-checked="true">
-        <span title={`${dateFormat.format(proof.checkedAt)}${proof.note ? ` · ${proof.note}` : ''}`}>
-          Checked {checkedWhen(proof.checkedAt, now)} by {by}
-        </span>
-        {clips.length > 0 && (
-          <button type="button" className="decisions-link" onClick={() => setPlaying(true)}>
-            {clips.length > 1 ? 'Play side by side' : 'Play'}
-          </button>
-        )}
-        {count > 0 && (
-          <button type="button" className="decisions-link" onClick={() => setOpen(0)}>
-            {clips.length ? `Screenshots (${count})` : `View proof${count > 1 ? ` (${count})` : ''}`}
-          </button>
-        )}
-        {!count && !clips.length && (
-          <span className="brief-page-error" title="The proof files are not in the proof store.">
-            Proof file missing
-          </span>
-        )}
-        {proof.links.map((link) => (
-          <a key={link.url} className="decisions-link" href={link.url} target="_blank" rel="noopener noreferrer">
-            {link.label} →
-          </a>
-        ))}
-        <ImageLightbox
-          isOpen={open !== null}
-          imageSrc={open === null ? null : files[open]!.url}
-          imageAlt={open === null ? '' : `Proof screenshot ${open + 1}: ${files[open]!.name}`}
-          title={`Checked ${checkedWhen(proof.checkedAt, now)} by ${by}${proof.note ? ` · ${proof.note}` : ''}`}
-          hasMultipleImages={count > 1}
-          navigationStatus={open === null ? undefined : `${open + 1} of ${count}`}
-          previousDisabled={open === 0}
-          nextDisabled={open === count - 1}
-          onPrevious={() => setOpen((current) => (current !== null && current > 0 ? current - 1 : current))}
-          onNext={() => setOpen((current) => (current !== null && current < count - 1 ? current + 1 : current))}
-          onClose={() => setOpen(null)}
-        />
-      </p>
+      <ProofLine
+        proof={proof}
+        now={now}
+        {...(clips.length ? { onPlay: () => setPlaying(true) } : {})}
+        {...(count ? { onOpen: (index: number) => setOpen(index) } : {})}
+      />
+      <ImageLightbox
+        isOpen={open !== null}
+        imageSrc={open === null ? null : files[open]!.url}
+        imageAlt={open === null ? '' : `Proof screenshot ${open + 1}: ${files[open]!.name}`}
+        title={`Checked ${checkedWhen(proof.checkedAt, now)} by ${by}${proof.note ? ` · ${proof.note}` : ''}`}
+        hasMultipleImages={count > 1}
+        navigationStatus={open === null ? undefined : `${open + 1} of ${count}`}
+        previousDisabled={open === 0}
+        nextDisabled={open === count - 1}
+        onPrevious={() => setOpen((current) => (current !== null && current > 0 ? current - 1 : current))}
+        onNext={() => setOpen((current) => (current !== null && current < count - 1 ? current + 1 : current))}
+        onClose={() => setOpen(null)}
+      />
       {playing && <ProofPlayer title={title} clips={clips} steps={steps} onClose={() => setPlaying(false)} />}
     </div>
   );
