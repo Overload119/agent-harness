@@ -1,19 +1,19 @@
-import { mkdir, rm, cp, readdir, rename } from "node:fs/promises";
-import path from "node:path";
-import process from "node:process";
-import { Command } from "commander";
+import { mkdir, rm, cp, readdir, rename } from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+import { Command } from 'commander';
 
-import { TEMPLATE_VARIABLES } from "./constants";
-import { listTopLevelMarkdownFiles } from "./commands";
-import { pathExists } from "./fs";
-import { ensureGitignoreEntry } from "./gitignore";
-import { removeRetiredMemoryInstructions } from "./agents";
-import { renderedManifestFor, manifestFor, manifestsEqual } from "./manifest";
-import { loadMetadata } from "./metadata";
-import { confirmGlobalInstall, confirmInstall } from "./prompt";
-import { currentCommit, managedSkillTargetPath, resolveSetupPaths } from "./runtime";
-import { listSkillDirectories, skillNameFromSource, writeSkillDirectory } from "./skills";
-import type { SetupOptions, SetupSourceOverrides } from "./types";
+import { TEMPLATE_VARIABLES } from './constants';
+import { listTopLevelMarkdownFiles } from './commands';
+import { pathExists } from './fs';
+import { ensureGitignoreEntry } from './gitignore';
+import { removeRetiredMemoryInstructions } from './agents';
+import { renderedManifestFor, manifestFor, manifestsEqual } from './manifest';
+import { loadMetadata } from './metadata';
+import { confirmGlobalInstall, confirmInstall } from './prompt';
+import { currentCommit, managedSkillTargetPath, resolveSetupPaths } from './runtime';
+import { listSkillDirectories, skillNameFromSource, writeSkillDirectory } from './skills';
+import type { SetupOptions, SetupSourceOverrides } from './types';
 
 async function removePath(targetPath: string): Promise<void> {
   await rm(targetPath, { force: true, recursive: true });
@@ -30,19 +30,15 @@ async function removePathIfEmpty(targetPath: string): Promise<void> {
   }
 }
 
-async function migrateLegacyGlobalAgents(
-  targetRoot: string,
-  targetAgentsDir: string,
-  dryRun: boolean,
-): Promise<void> {
-  const legacyAgentsDir = path.join(targetRoot, ".agents");
+async function migrateLegacyGlobalAgents(targetRoot: string, targetAgentsDir: string, dryRun: boolean): Promise<void> {
+  const legacyAgentsDir = path.join(targetRoot, '.agents');
   if (legacyAgentsDir === targetAgentsDir || !(await pathExists(legacyAgentsDir))) {
     return;
   }
 
-  const prefix = dryRun ? "Would " : "";
-  const legacyMetadataPath = path.join(legacyAgentsDir, "agent-harness-install.json");
-  const targetMetadataPath = path.join(targetAgentsDir, "agent-harness-install.json");
+  const prefix = dryRun ? 'Would ' : '';
+  const legacyMetadataPath = path.join(legacyAgentsDir, 'agent-harness-install.json');
+  const targetMetadataPath = path.join(targetAgentsDir, 'agent-harness-install.json');
 
   if (await pathExists(legacyMetadataPath)) {
     if (!(await pathExists(targetMetadataPath))) {
@@ -66,8 +62,8 @@ async function migrateLegacyGlobalAgents(
     }
   }
 
-  const legacySkillsDir = path.join(legacyAgentsDir, "skills");
-  const targetSkillsDir = path.join(targetAgentsDir, "skills");
+  const legacySkillsDir = path.join(legacyAgentsDir, 'skills');
+  const targetSkillsDir = path.join(targetAgentsDir, 'skills');
   if (await pathExists(legacySkillsDir)) {
     const entries = await readdir(legacySkillsDir, { withFileTypes: true });
     for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
@@ -111,13 +107,13 @@ export function createProgram(): Command {
   const program = new Command();
 
   program
-    .name("setup")
-    .description("Install harness skills into the current repo or a global harness root.")
-    .option("--dry", "Preview install or upgrade actions without changing files")
-    .option("--global", "Install shared harness assets into ~/.agent-harness and skills into ~/.agents")
-    .option("--overwrite", "Replace harness-managed skills with the current harness copy")
-    .option("--yes", "Skip confirmation prompt")
-    .helpOption("-h, --help");
+    .name('setup')
+    .description('Install harness skills into the current repo or a global harness root.')
+    .option('--dry', 'Preview install or upgrade actions without changing files')
+    .option('--global', 'Install shared harness assets into ~/.agent-harness and skills into ~/.agents')
+    .option('--overwrite', 'Replace harness-managed skills with the current harness copy')
+    .option('--yes', 'Skip confirmation prompt')
+    .helpOption('-h, --help');
 
   return program;
 }
@@ -164,7 +160,7 @@ export async function runSetup(
   await ensureGitignoreEntry(paths.targetRoot, options.dry === true);
   await removeRetiredMemoryInstructions(paths.targetRoot, options.dry === true);
 
-  const prefix = options.dry ? "Would " : "";
+  const prefix = options.dry ? 'Would ' : '';
   const metadata = await loadMetadata(paths.metadataPath);
   metadata.source = {
     repoRoot: paths.repoRoot,
@@ -202,41 +198,41 @@ export async function runSetup(
     const targetModified = managed && targetExists && !manifestsEqual(targetManifest, installedManifest);
     const sourceChanged = managed && !manifestsEqual(sourceManifest, installedManifest);
 
-    let status = "";
-    let detail = "";
+    let status = '';
+    let detail = '';
 
     if (!targetExists) {
-      status = "install";
+      status = 'install';
     } else if (!managed) {
-      status = "skip";
-      detail = "existing directory is not managed by agent-harness";
+      status = 'skip';
+      detail = 'existing directory is not managed by agent-harness';
     } else if (options.overwrite) {
       if (manifestsEqual(targetManifest, sourceManifest)) {
-        status = "up_to_date";
+        status = 'up_to_date';
       } else {
-        status = "update";
+        status = 'update';
         if (targetModified && sourceChanged) {
-          detail = "overwriting local changes with updated harness files";
+          detail = 'overwriting local changes with updated harness files';
         } else if (targetModified) {
-          detail = "overwriting local changes with harness files";
+          detail = 'overwriting local changes with harness files';
         } else if (sourceChanged) {
-          detail = "upgrading to the latest harness files";
+          detail = 'upgrading to the latest harness files';
         }
       }
     } else if (targetModified && sourceChanged) {
-      status = "skip";
-      detail = "managed skill has local changes and a harness update is available; re-run with --overwrite";
+      status = 'skip';
+      detail = 'managed skill has local changes and a harness update is available; re-run with --overwrite';
     } else if (targetModified) {
-      status = "skip";
-      detail = "managed skill has local changes; re-run with --overwrite to restore harness files";
+      status = 'skip';
+      detail = 'managed skill has local changes; re-run with --overwrite to restore harness files';
     } else if (sourceChanged || !manifestsEqual(targetManifest, sourceManifest)) {
-      status = "skip";
-      detail = "managed skill differs from the current harness copy; re-run with --overwrite";
+      status = 'skip';
+      detail = 'managed skill differs from the current harness copy; re-run with --overwrite';
     } else {
-      status = "up_to_date";
+      status = 'up_to_date';
     }
 
-    if (status === "install") {
+    if (status === 'install') {
       console.log(`${prefix}install: ${skillName}`);
       counts.installed += 1;
       if (!options.dry) {
@@ -253,7 +249,7 @@ export async function runSetup(
       continue;
     }
 
-    if (status === "update") {
+    if (status === 'update') {
       console.log(detail ? `${prefix}update: ${skillName} (${detail})` : `${prefix}update: ${skillName}`);
       counts.updated += 1;
       if (!options.dry) {
@@ -271,7 +267,7 @@ export async function runSetup(
       continue;
     }
 
-    if (status === "up_to_date") {
+    if (status === 'up_to_date') {
       console.log(`${prefix}up to date: ${skillName}`);
       counts.up_to_date += 1;
       continue;
@@ -297,13 +293,13 @@ export async function runSetup(
     const targetManifest = await manifestFor(targetSkillDir);
 
     if (!(await pathExists(targetSkillDir))) {
-      staleRecords.push([skillName, "remove record for missing managed skill"]);
+      staleRecords.push([skillName, 'remove record for missing managed skill']);
     } else if (manifestsEqual(targetManifest, installedManifest)) {
-      staleRecords.push([skillName, "remove managed skill no longer shipped by harness"]);
+      staleRecords.push([skillName, 'remove managed skill no longer shipped by harness']);
     } else {
       console.log(
         `${prefix}skip stale managed skill: ${skillName} ` +
-          "(target has local changes and no longer exists in the harness)",
+          '(target has local changes and no longer exists in the harness)',
       );
       counts.skipped += 1;
     }
@@ -333,10 +329,11 @@ export async function runSetup(
   }
 
   const isHarnessRepo = paths.targetRoot === paths.repoRoot;
-  const tuiSource = path.join(paths.repoRoot, "tui.json");
-  const tuiTarget = path.join(paths.targetRoot, "tui.json");
-  const commandsSourceDir = sourceOverrides.commandsSourceDir ?? path.join(paths.repoRoot, "src", "opencode", "commands");
-  const commandsTargetDir = path.join(paths.targetRoot, ".opencode", "commands");
+  const tuiSource = path.join(paths.repoRoot, 'tui.json');
+  const tuiTarget = path.join(paths.targetRoot, 'tui.json');
+  const commandsSourceDir =
+    sourceOverrides.commandsSourceDir ?? path.join(paths.repoRoot, 'src', 'opencode', 'commands');
+  const commandsTargetDir = path.join(paths.targetRoot, '.opencode', 'commands');
   if (!isHarnessRepo && options.dry) {
     if (await pathExists(tuiSource)) {
       console.log(`Would copy ${tuiSource} to ${tuiTarget}`);
@@ -344,7 +341,7 @@ export async function runSetup(
     if (await pathExists(commandsSourceDir)) {
       const userCommands = await listTopLevelMarkdownFiles(commandsSourceDir);
       if (userCommands.length > 0) {
-        console.log(`Would copy commands: ${userCommands.map((f) => f.fileName).join(", ")}`);
+        console.log(`Would copy commands: ${userCommands.map((f) => f.fileName).join(', ')}`);
       }
     }
   } else if (!isHarnessRepo) {
@@ -368,17 +365,17 @@ export async function runSetup(
     }
   }
 
-  const mode = options.dry ? "Dry run complete" : "Done";
+  const mode = options.dry ? 'Dry run complete' : 'Done';
   console.log(
     `${mode}. Installed ${counts.installed}, updated ${counts.updated}, removed ${counts.removed}, ` +
       `skipped ${counts.skipped}.`,
   );
 
   if (options.overwrite) {
-    console.log("Run again without --dry to apply these managed upgrades and removals.");
+    console.log('Run again without --dry to apply these managed upgrades and removals.');
   } else if (options.dry) {
-    console.log("Run with --dry --overwrite to preview managed upgrades, or --overwrite to apply them.");
+    console.log('Run with --dry --overwrite to preview managed upgrades, or --overwrite to apply them.');
   } else if (counts.skipped > 0) {
-    console.log("Run with --overwrite to restore skipped harness files.");
+    console.log('Run with --overwrite to restore skipped harness files.');
   }
 }

@@ -1,7 +1,7 @@
 // Pure rules for the spoiler block: how the fence body is read, and which
 // blocks the user has opened in this window.
 
-export const DEFAULT_LABEL = "Show answer";
+export const DEFAULT_LABEL = 'Show answer';
 const MAX_LABEL_LENGTH = 60;
 const LABEL_LINE = /^label:[ \t]*(.*)$/i;
 
@@ -19,22 +19,21 @@ export type ParsedSpoiler = {
  * malformed label never shows as part of the hidden text.
  */
 export function parseSpoiler(code: string): ParsedSpoiler {
-  const text = code.replace(/\r\n/g, "\n");
-  const firstBreak = text.indexOf("\n");
+  const text = code.replace(/\r\n/g, '\n');
+  const firstBreak = text.indexOf('\n');
   const firstLine = firstBreak === -1 ? text : text.slice(0, firstBreak);
   const match = LABEL_LINE.exec(firstLine.trim());
   if (match === null) return { label: DEFAULT_LABEL, body: text.trim() };
-  const wanted = (match[1] ?? "").trim();
-  const label =
-    wanted !== "" && wanted.length <= MAX_LABEL_LENGTH ? wanted : DEFAULT_LABEL;
-  const rest = firstBreak === -1 ? "" : text.slice(firstBreak + 1);
+  const wanted = (match[1] ?? '').trim();
+  const label = wanted !== '' && wanted.length <= MAX_LABEL_LENGTH ? wanted : DEFAULT_LABEL;
+  const rest = firstBreak === -1 ? '' : text.slice(firstBreak + 1);
   return { label, body: rest.trim() };
 }
 
 /** The text on an open block's button: "Show answer" becomes "Hide answer". */
 export function hideLabel(label: string): string {
   const match = /^(?:show|reveal)\s+(.+)$/i.exec(label);
-  return match === null ? "Hide" : `Hide ${match[1]}`;
+  return match === null ? 'Hide' : `Hide ${match[1]}`;
 }
 
 // Opened blocks, by message and position. BB unmounts a message that scrolls

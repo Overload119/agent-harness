@@ -14,10 +14,15 @@ export type Activity = {
   userAt: number | null;
 };
 
-export type ListTurnRequests = (page: { afterSeq: number; beforeSeq?: number; limit: number }) => Promise<TurnRequest[]>;
+export type ListTurnRequests = (page: {
+  afterSeq: number;
+  beforeSeq?: number;
+  limit: number;
+}) => Promise<TurnRequest[]>;
 
 const PAGE = 100;
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Whether the user typed this turn request: the message navigator's rule,
@@ -26,11 +31,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  * message, and a request with no content says nothing new.
  */
 export function sentByUser(data: unknown) {
-  if (!isRecord(data) || data.initiator !== "user" || typeof data.retryOfRequestId === "string") return false;
-  return Array.isArray(data.input) && data.input.some(part => isRecord(part) && (part.type !== "text" || (typeof part.text === "string" && part.text.trim() !== "")));
+  if (!isRecord(data) || data.initiator !== 'user' || typeof data.retryOfRequestId === 'string') return false;
+  return (
+    Array.isArray(data.input) &&
+    data.input.some(
+      (part) => isRecord(part) && (part.type !== 'text' || (typeof part.text === 'string' && part.text.trim() !== '')),
+    )
+  );
 }
 
-const isTooLarge = (error: unknown) => (error as { status?: unknown } | null)?.status === 413 || /\b413\b/.test(error instanceof Error ? error.message : "");
+const isTooLarge = (error: unknown) =>
+  (error as { status?: unknown } | null)?.status === 413 || /\b413\b/.test(error instanceof Error ? error.message : '');
 
 /**
  * Reads the turn requests above `known.seq`, newest first, until one the user
@@ -38,7 +49,12 @@ const isTooLarge = (error: unknown) => (error as { status?: unknown } | null)?.s
  * the user time from `known` stays. BB refuses a response over 8 MiB, so a page
  * of very long messages is asked for again at half the size.
  */
-export async function readActivity(list: ListTurnRequests, known: Activity | undefined, updatedAt: number, createdAt: number): Promise<Activity> {
+export async function readActivity(
+  list: ListTurnRequests,
+  known: Activity | undefined,
+  updatedAt: number,
+  createdAt: number,
+): Promise<Activity> {
   const afterSeq = known?.seq ?? 0;
   let seq = afterSeq;
   let lastActiveAt = known?.lastActiveAt ?? createdAt;
@@ -54,7 +70,10 @@ export async function readActivity(list: ListTurnRequests, known: Activity | und
       continue;
     }
     for (const request of page) {
-      if (request.seq > seq) { seq = request.seq; lastActiveAt = Math.max(lastActiveAt, request.createdAt); }
+      if (request.seq > seq) {
+        seq = request.seq;
+        lastActiveAt = Math.max(lastActiveAt, request.createdAt);
+      }
       if (sentByUser(request.data)) return { updatedAt, seq, lastActiveAt, userAt: request.createdAt };
     }
     if (page.length < limit) return { updatedAt, seq, lastActiveAt, userAt: known?.userAt ?? null };

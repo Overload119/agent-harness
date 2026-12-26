@@ -1,4 +1,4 @@
-import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import type { PluginSidebarThread } from '@get-bb/plugin-sdk/app';
 
 /**
  * Thread facts shared by the Decisions tab, the Hierarchy view and the message flow graph.
@@ -11,22 +11,37 @@ export const isPmTitle = (title: string) => /(^|[^\p{L}\p{N}])(PM( Lead)?|Chief 
 /** A PM or PM Lead thread: one that can own goals. */
 export const isGoalOwnerTitle = (title: string) => /(^|[^\p{L}\p{N}])PM( Lead)?:/u.test(title);
 
-type Thread = Pick<PluginSidebarThread, "id" | "parentThreadId" | "isHidden" | "isArchived" | "hasPendingInteraction" | "queuedWork" |
-  "isUnread" | "status" | "runtimeStatus" | "latestAttentionAt" | "updatedAt">;
+type Thread = Pick<
+  PluginSidebarThread,
+  | 'id'
+  | 'parentThreadId'
+  | 'isHidden'
+  | 'isArchived'
+  | 'hasPendingInteraction'
+  | 'queuedWork'
+  | 'isUnread'
+  | 'status'
+  | 'runtimeStatus'
+  | 'latestAttentionAt'
+  | 'updatedAt'
+>;
 export function attentionReason(thread: Thread): { label: string; priority: number } | null {
   if (thread.isHidden || thread.isArchived) return null;
-  if (thread.hasPendingInteraction) return { label: "Waiting for you", priority: 0 };
-  if (thread.queuedWork === "failed") return { label: "Message failed", priority: 1 };
+  if (thread.hasPendingInteraction) return { label: 'Waiting for you', priority: 0 };
+  if (thread.queuedWork === 'failed') return { label: 'Message failed', priority: 1 };
   if (!thread.isUnread) return null;
-  if (thread.status === "error") return { label: "Run failed", priority: 1 };
-  if (thread.status === "idle" && thread.runtimeStatus === "idle") return { label: "Unread result", priority: 2 };
+  if (thread.status === 'error') return { label: 'Run failed', priority: 1 };
+  if (thread.status === 'idle' && thread.runtimeStatus === 'idle') return { label: 'Unread result', priority: 2 };
   return null;
 }
 
 export function isWorking(thread: Thread) {
-  return !thread.hasPendingInteraction && thread.runtimeStatus !== "waiting-for-host" &&
-    (["active", "starting", "stopping"].includes(thread.status) ||
-     ["active", "starting", "stopping", "provisioning"].includes(thread.runtimeStatus));
+  return (
+    !thread.hasPendingInteraction &&
+    thread.runtimeStatus !== 'waiting-for-host' &&
+    (['active', 'starting', 'stopping'].includes(thread.status) ||
+      ['active', 'starting', 'stopping', 'provisioning'].includes(thread.runtimeStatus))
+  );
 }
 
 /**
@@ -34,12 +49,12 @@ export function isWorking(thread: Thread) {
  * below them, do not count: an archived branch never holds its parent busy.
  */
 export function threadFamilies(threads: readonly Thread[]) {
-  const byId = new Map(threads.map(thread => [thread.id, thread]));
+  const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const children = new Map<string, string[]>();
   const workingBelow = new Map<string, number>();
   for (const thread of threads) {
     if (thread.isArchived || !thread.parentThreadId) continue;
-    children.set(thread.parentThreadId, [...children.get(thread.parentThreadId) ?? [], thread.id]);
+    children.set(thread.parentThreadId, [...(children.get(thread.parentThreadId) ?? []), thread.id]);
   }
   for (const thread of threads) {
     if (thread.isArchived || !isWorking(thread)) continue;
@@ -64,7 +79,7 @@ export function threadFamilies(threads: readonly Thread[]) {
         const next = stack.pop()!;
         if (seen.has(next)) continue;
         seen.add(next);
-        stack.push(...children.get(next) ?? []);
+        stack.push(...(children.get(next) ?? []));
       }
       return [...seen];
     },
@@ -74,10 +89,9 @@ export function threadFamilies(threads: readonly Thread[]) {
 /** Compact elapsed time: "<1m", "12m", "3h 05m", "2d 4h". */
 export function formatIdle(ms: number) {
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
-  if (minutes < 1) return "<1m";
+  if (minutes < 1) return '<1m';
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+  if (hours < 24) return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`;
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
-

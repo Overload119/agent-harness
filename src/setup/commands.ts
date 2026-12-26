@@ -1,7 +1,7 @@
-import { readdir } from "node:fs/promises";
-import path from "node:path";
+import { readdir } from 'node:fs/promises';
+import path from 'node:path';
 
-import { pathExists } from "./fs";
+import { pathExists } from './fs';
 
 export type CommandSource = {
   fileName: string;
@@ -15,7 +15,7 @@ export async function listTopLevelMarkdownFiles(directory: string): Promise<Comm
 
   const entries = await readdir(directory, { withFileTypes: true });
   return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
     .sort((left, right) => left.name.localeCompare(right.name))
     .map((entry) => ({
       fileName: entry.name,

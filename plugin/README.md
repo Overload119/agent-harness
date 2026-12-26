@@ -61,12 +61,12 @@ bb plugin rpc inspect agent-harness
 bb plugin rpc call agent-harness <method> --input-file <json-file> --json
 ```
 
-| Method | Input | Output |
-| --- | --- | --- |
-| `questions` | `sourceThreadId`, optional `offset` | `items`, `nextOffset` |
-| `newQuestion` | `sourceThreadId`, optional `firstMessage` | Fork metadata, including `threadId`; idle unless `firstMessage` is given |
-| `archiveQuestion` | `sourceThreadId`, `threadId` | `{ "changed": true }` |
-| `restoreQuestion` | `sourceThreadId`, `threadId` | `{ "changed": true }` |
+| Method            | Input                                     | Output                                                                   |
+| ----------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| `questions`       | `sourceThreadId`, optional `offset`       | `items`, `nextOffset`                                                    |
+| `newQuestion`     | `sourceThreadId`, optional `firstMessage` | Fork metadata, including `threadId`; idle unless `firstMessage` is given |
+| `archiveQuestion` | `sourceThreadId`, `threadId`              | `{ "changed": true }`                                                    |
+| `restoreQuestion` | `sourceThreadId`, `threadId`              | `{ "changed": true }`                                                    |
 
 Follow `nextOffset` until null. Archive/restore reject unrelated threads. All
 mutations require a request from the user; merely reading the bundled skill does

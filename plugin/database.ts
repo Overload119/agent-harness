@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { BbPluginApi } from '@get-bb/plugin-sdk';
 
 /**
  * Every table in the plugin's SQLite database, in one list. BB records each statement by its index in this list

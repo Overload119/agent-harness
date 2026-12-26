@@ -1,12 +1,23 @@
 // Message flow: a background job that counts the messages people and agents
 // send to threads, and the cached graph the Hierarchy view reads. Opening the
 // view never reads thread events; it reads the last graph the job published.
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { MESSAGE_FLOW_TAG, WINDOW_HOURS, buildSnapshot, countEvents, flowSnapshotSchema, parseFlowState, pruneFlowState, type FlowEvent, type FlowFacts, type FlowSnapshot,
-  type FlowThread } from "./message-flow-model";
+import type { BbPluginApi } from '@get-bb/plugin-sdk';
+import {
+  MESSAGE_FLOW_TAG,
+  WINDOW_HOURS,
+  buildSnapshot,
+  countEvents,
+  flowSnapshotSchema,
+  parseFlowState,
+  pruneFlowState,
+  type FlowEvent,
+  type FlowFacts,
+  type FlowSnapshot,
+  type FlowThread,
+} from './message-flow-model';
 
-export const FLOW_STATE_KEY = "message-flow:state";
-export const FLOW_SNAPSHOT_KEY = "message-flow:snapshot";
+export const FLOW_STATE_KEY = 'message-flow:state';
+export const FLOW_SNAPSHOT_KEY = 'message-flow:snapshot';
 /** How often the counts are brought up to date. A late graph is fine. */
 const INTERVAL_MS = 5 * 60_000;
 /** Wait after a run that left threads unread, so a first build finishes in a minute or two. */
@@ -24,15 +35,28 @@ const MAX_MESSAGES = 4_000;
 
 /** The thread fields the job reads from `threads.list`. */
 export interface ListedThread {
-  id: string; title: string | null; titleFallback?: string | null; parentThreadId: string | null; sourceThreadId?: string | null;
-  visibility?: string; archivedAt: number | null; originPluginId?: string | null; updatedAt: number;
+  id: string;
+  title: string | null;
+  titleFallback?: string | null;
+  parentThreadId: string | null;
+  sourceThreadId?: string | null;
+  visibility?: string;
+  archivedAt: number | null;
+  originPluginId?: string | null;
+  updatedAt: number;
 }
 /** What a run needs from BB, narrow enough to fake in a test. */
 export interface FlowDeps {
   kv: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
   listThreads(args: { archived: boolean; offset: number; limit: number; signal: AbortSignal }): Promise<ListedThread[]>;
   /** One thread's message events above `afterSeq` and below `beforeSeq`, newest first. */
-  listMessages(args: { threadId: string; afterSeq: number; beforeSeq?: number; limit: number; signal: AbortSignal }): Promise<FlowEvent[]>;
+  listMessages(args: {
+    threadId: string;
+    afterSeq: number;
+    beforeSeq?: number;
+    limit: number;
+    signal: AbortSignal;
+  }): Promise<FlowEvent[]>;
   warn(message: string): void;
 }
 
@@ -41,11 +65,18 @@ export interface FlowDeps {
  * parent of that thread's children, so a thread whose saved parent is gone
  * keeps it: its messages still belong to that parent's PM.
  */
-export function threadFacts(thread: ListedThread, saved: FlowThread | undefined, isGone: (threadId: string) => boolean): FlowFacts {
+export function threadFacts(
+  thread: ListedThread,
+  saved: FlowThread | undefined,
+  isGone: (threadId: string) => boolean,
+): FlowFacts {
   return {
-    title: thread.title ?? thread.titleFallback ?? "",
+    title: thread.title ?? thread.titleFallback ?? '',
     parent: thread.parentThreadId ?? (saved?.parent && isGone(saved.parent) ? saved.parent : null),
-    source: thread.sourceThreadId ?? null, hidden: thread.visibility === "hidden", archived: thread.archivedAt !== null, origin: thread.originPluginId ?? null,
+    source: thread.sourceThreadId ?? null,
+    hidden: thread.visibility === 'hidden',
+    archived: thread.archivedAt !== null,
+    origin: thread.originPluginId ?? null,
   };
 }
 
@@ -57,13 +88,14 @@ async function listThreads(deps: FlowDeps, cutoff: number, signal: AbortSignal) 
       const page = await deps.listThreads({ archived, offset, limit: LIST_PAGE, signal });
       all.push(...page);
       // BB lists archived threads newest first. A page with nothing touched in the window ends the read.
-      if (page.length < LIST_PAGE || (archived && page.every(thread => thread.updatedAt < cutoff))) break;
+      if (page.length < LIST_PAGE || (archived && page.every((thread) => thread.updatedAt < cutoff))) break;
     }
   }
   return all;
 }
 
-const isTooLarge = (error: unknown) => (error as { status?: unknown } | null)?.status === 413 || /\b413\b/.test(error instanceof Error ? error.message : "");
+const isTooLarge = (error: unknown) =>
+  (error as { status?: unknown } | null)?.status === 413 || /\b413\b/.test(error instanceof Error ? error.message : '');
 
 /** A thread's message events above its cursor, newest first, down to the first one older than the window. */
 async function newMessages(deps: FlowDeps, threadId: string, cursor: number, cutoff: number, signal: AbortSignal) {
@@ -106,26 +138,34 @@ export async function syncMessageFlow(deps: FlowDeps, now: number, signal: Abort
   const cutoff = now - WINDOW_HOURS * 3_600_000;
   const state = parseFlowState(await deps.kv.get(FLOW_STATE_KEY).catch(() => undefined));
   const listed = await listThreads(deps, cutoff, signal);
-  const listedById = new Map(listed.map(thread => [thread.id, thread]));
-  const isGone = (threadId: string) => { const thread = listedById.get(threadId); return !thread || thread.archivedAt !== null; };
-  const live = new Map(listed.map(thread => [thread.id, threadFacts(thread, state.threads[thread.id], isGone)]));
+  const listedById = new Map(listed.map((thread) => [thread.id, thread]));
+  const isGone = (threadId: string) => {
+    const thread = listedById.get(threadId);
+    return !thread || thread.archivedAt !== null;
+  };
+  const live = new Map(listed.map((thread) => [thread.id, threadFacts(thread, state.threads[thread.id], isGone)]));
   // Keep saved facts current, so a thread that is deleted later is still named and placed correctly.
   for (const [id, facts] of live) if (state.threads[id]) Object.assign(state.threads[id], facts);
-  const changed = listed.filter(thread => thread.updatedAt >= cutoff && state.threads[thread.id]?.updatedAt !== thread.updatedAt);
+  const changed = listed.filter(
+    (thread) => thread.updatedAt >= cutoff && state.threads[thread.id]?.updatedAt !== thread.updatedAt,
+  );
   const batch = changed.slice(0, MAX_THREADS_PER_RUN);
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, batch.length) }, async () => {
-    while (next < batch.length && !signal.aborted) {
-      const thread = batch[next++]!;
-      try {
-        const events = await newMessages(deps, thread.id, state.threads[thread.id]?.seq ?? 0, cutoff, signal);
-        countEvents(state, thread.id, live.get(thread.id)!, thread.updatedAt, events, cutoff);
-      } catch (error) {
-        // One unreadable thread must not stop the rest. Its cursor is unchanged, so the next run reads it again.
-        if (!signal.aborted) deps.warn(`message flow: could not read ${thread.id}: ${error instanceof Error ? error.message : error}`);
+  await Promise.all(
+    Array.from({ length: Math.min(READ_CONCURRENCY, batch.length) }, async () => {
+      while (next < batch.length && !signal.aborted) {
+        const thread = batch[next++]!;
+        try {
+          const events = await newMessages(deps, thread.id, state.threads[thread.id]?.seq ?? 0, cutoff, signal);
+          countEvents(state, thread.id, live.get(thread.id)!, thread.updatedAt, events, cutoff);
+        } catch (error) {
+          // One unreadable thread must not stop the rest. Its cursor is unchanged, so the next run reads it again.
+          if (!signal.aborted)
+            deps.warn(`message flow: could not read ${thread.id}: ${error instanceof Error ? error.message : error}`);
+        }
       }
-    }
-  }));
+    }),
+  );
   signal.throwIfAborted();
   pruneFlowState(state, now);
   await deps.kv.set(FLOW_STATE_KEY, state);
@@ -148,23 +188,47 @@ export function messageFlowHandlers(bb: BbPluginApi, enabledAtStart: boolean) {
   /** The last graph this server process published or read, served if the saved one is damaged. */
   let lastGood: FlowSnapshot | null = null;
   const deps: FlowDeps = {
-    kv: { get: key => bb.storage.kv.get(key), set: (key, value) => bb.storage.kv.set(key, value) },
-    listThreads: ({ archived, offset, limit, signal }) => bb.sdk.threads.list({ archived, includeHidden: true, offset, limit, signal }),
-    listMessages: async ({ threadId, afterSeq, beforeSeq, limit, signal }) => (await bb.sdk.threads.events.list({
-      threadId, types: ["client/turn/requested"], order: "desc", afterSeq: String(afterSeq), limit: String(limit), signal,
-      ...(beforeSeq === undefined ? {} : { beforeSeq: String(beforeSeq) }),
-    })).map(event => ({ seq: event.seq, createdAt: event.createdAt, data: "data" in event ? event.data : undefined })),
-    warn: message => bb.log.warn(message),
+    kv: { get: (key) => bb.storage.kv.get(key), set: (key, value) => bb.storage.kv.set(key, value) },
+    listThreads: ({ archived, offset, limit, signal }) =>
+      bb.sdk.threads.list({ archived, includeHidden: true, offset, limit, signal }),
+    listMessages: async ({ threadId, afterSeq, beforeSeq, limit, signal }) =>
+      (
+        await bb.sdk.threads.events.list({
+          threadId,
+          types: ['client/turn/requested'],
+          order: 'desc',
+          afterSeq: String(afterSeq),
+          limit: String(limit),
+          signal,
+          ...(beforeSeq === undefined ? {} : { beforeSeq: String(beforeSeq) }),
+        })
+      ).map((event) => ({
+        seq: event.seq,
+        createdAt: event.createdAt,
+        data: 'data' in event ? event.data : undefined,
+      })),
+    warn: (message) => bb.log.warn(message),
   };
-  const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-  });
-  bb.background.service("message-flow", {
+  const sleep = (ms: number, signal: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      signal.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+  bb.background.service('message-flow', {
     async start(signal) {
       while (!signal.aborted) {
         if (!enabled) {
-          await new Promise<void>(resolve => { wake = resolve; signal.addEventListener("abort", () => resolve(), { once: true }); });
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+            signal.addEventListener('abort', () => resolve(), { once: true });
+          });
           wake = null;
           continue;
         }
@@ -172,10 +236,16 @@ export function messageFlowHandlers(bb: BbPluginApi, enabledAtStart: boolean) {
         try {
           const result = await syncMessageFlow(deps, Date.now(), signal);
           waiting = result.waiting;
-          if (result.snapshot) { lastGood = result.snapshot; bb.rpc.experimental_invalidate([MESSAGE_FLOW_TAG]); }
+          if (result.snapshot) {
+            lastGood = result.snapshot;
+            bb.rpc.experimental_invalidate([MESSAGE_FLOW_TAG]);
+          }
         } catch (error) {
           // The saved graph is untouched, so the view keeps showing the last good one.
-          if (!signal.aborted) bb.log.warn(`message flow: run failed, keeping the last graph: ${error instanceof Error ? error.message : error}`);
+          if (!signal.aborted)
+            bb.log.warn(
+              `message flow: run failed, keeping the last graph: ${error instanceof Error ? error.message : error}`,
+            );
         }
         await sleep(waiting > 0 ? BACKLOG_INTERVAL_MS : INTERVAL_MS, signal);
       }
@@ -190,6 +260,9 @@ export function messageFlowHandlers(bb: BbPluginApi, enabledAtStart: boolean) {
   };
   return {
     handlers,
-    setEnabled(next: boolean) { enabled = next; if (next) wake?.(); },
+    setEnabled(next: boolean) {
+      enabled = next;
+      if (next) wake?.();
+    },
   };
 }

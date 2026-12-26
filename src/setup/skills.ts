@@ -1,11 +1,11 @@
-import { mkdir, readlink, readdir, symlink } from "node:fs/promises";
-import path from "node:path";
+import { mkdir, readlink, readdir, symlink } from 'node:fs/promises';
+import path from 'node:path';
 
-import { pathExists } from "./fs";
-import { renderTemplateFile } from "./template";
+import { pathExists } from './fs';
+import { renderTemplateFile } from './template';
 
 export function skillNameFromSource(directoryName: string): string {
-  return directoryName.startsWith("ah-") ? directoryName.slice(3) : directoryName;
+  return directoryName.startsWith('ah-') ? directoryName.slice(3) : directoryName;
 }
 
 export async function listSkillDirectories(sourceDir: string): Promise<string[]> {
@@ -18,8 +18,8 @@ export async function listSkillDirectories(sourceDir: string): Promise<string[]>
     }
 
     const skillDir = path.join(sourceDir, entry.name);
-    const skillFile = path.join(skillDir, "SKILL.md");
-    const skillTemplateFile = path.join(skillDir, "SKILL.md.liquid");
+    const skillFile = path.join(skillDir, 'SKILL.md');
+    const skillTemplateFile = path.join(skillDir, 'SKILL.md.liquid');
     if ((await pathExists(skillFile)) || (await pathExists(skillTemplateFile))) {
       skills.push(skillDir);
     }
@@ -41,9 +41,7 @@ export async function writeSkillDirectory(
 
     for (const entry of entries) {
       const sourcePath = path.join(currentSourceDir, entry.name);
-      const targetName = entry.name.endsWith(".liquid")
-        ? entry.name.slice(0, -".liquid".length)
-        : entry.name;
+      const targetName = entry.name.endsWith('.liquid') ? entry.name.slice(0, -'.liquid'.length) : entry.name;
       const targetPath = path.join(currentTargetDir, targetName);
 
       if (entry.isDirectory()) {
@@ -57,7 +55,7 @@ export async function writeSkillDirectory(
         continue;
       }
 
-      if (entry.name.startsWith("_")) {
+      if (entry.name.startsWith('_')) {
         continue;
       }
 
@@ -65,7 +63,7 @@ export async function writeSkillDirectory(
         continue;
       }
 
-      if (entry.name.endsWith(".liquid")) {
+      if (entry.name.endsWith('.liquid')) {
         await Bun.write(targetPath, await renderTemplateFile(sourcePath, variables));
         continue;
       }

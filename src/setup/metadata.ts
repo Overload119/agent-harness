@@ -1,5 +1,5 @@
-import { pathExists } from "./fs";
-import type { InstallMetadata } from "./types";
+import { pathExists } from './fs';
+import type { InstallMetadata } from './types';
 
 export async function loadMetadata(metadataPath: string): Promise<InstallMetadata> {
   if (!(await pathExists(metadataPath))) {
@@ -8,7 +8,7 @@ export async function loadMetadata(metadataPath: string): Promise<InstallMetadat
 
   const data = (await Bun.file(metadataPath).json()) as InstallMetadata;
 
-  if (!data.skills || typeof data.skills !== "object") {
+  if (!data.skills || typeof data.skills !== 'object') {
     data.skills = {};
   }
 

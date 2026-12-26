@@ -1,6 +1,6 @@
-import { createReadStream, createWriteStream, openSync } from "node:fs";
-import process, { stdin as input, stdout as output } from "node:process";
-import readline from "node:readline/promises";
+import { createReadStream, createWriteStream, openSync } from 'node:fs';
+import process, { stdin as input, stdout as output } from 'node:process';
+import readline from 'node:readline/promises';
 
 function isYes(value: string): boolean {
   return /^(y|yes)$/i.test(value.trim());
@@ -14,10 +14,10 @@ export async function confirmInstall(targetRoot: string): Promise<void> {
 
   if (!input.isTTY || !output.isTTY) {
     try {
-      const inputFd = openSync("/dev/tty", "r");
-      const outputFd = openSync("/dev/tty", "w");
-      terminalInput = createReadStream("/dev/tty", { fd: inputFd, autoClose: true });
-      terminalOutput = createWriteStream("/dev/tty", { fd: outputFd, autoClose: true });
+      const inputFd = openSync('/dev/tty', 'r');
+      const outputFd = openSync('/dev/tty', 'w');
+      terminalInput = createReadStream('/dev/tty', { fd: inputFd, autoClose: true });
+      terminalOutput = createWriteStream('/dev/tty', { fd: outputFd, autoClose: true });
     } catch {
       terminalInput = null;
       terminalOutput = null;
@@ -26,7 +26,7 @@ export async function confirmInstall(targetRoot: string): Promise<void> {
 
   if (!terminalInput || !terminalOutput) {
     console.error(prompt);
-    console.error("Re-run interactively to confirm the install.");
+    console.error('Re-run interactively to confirm the install.');
     process.exit(1);
   }
 
@@ -35,7 +35,7 @@ export async function confirmInstall(targetRoot: string): Promise<void> {
   try {
     const response = await rl.question(prompt);
     if (!isYes(response)) {
-      console.log("Aborted.");
+      console.log('Aborted.');
       process.exit(1);
     }
   } finally {
@@ -57,10 +57,10 @@ export async function confirmGlobalInstall(targetRoot: string, targetAgentsDir: 
 
   if (!input.isTTY || !output.isTTY) {
     try {
-      const inputFd = openSync("/dev/tty", "r");
-      const outputFd = openSync("/dev/tty", "w");
-      terminalInput = createReadStream("/dev/tty", { fd: inputFd, autoClose: true });
-      terminalOutput = createWriteStream("/dev/tty", { fd: outputFd, autoClose: true });
+      const inputFd = openSync('/dev/tty', 'r');
+      const outputFd = openSync('/dev/tty', 'w');
+      terminalInput = createReadStream('/dev/tty', { fd: inputFd, autoClose: true });
+      terminalOutput = createWriteStream('/dev/tty', { fd: outputFd, autoClose: true });
     } catch {
       terminalInput = null;
       terminalOutput = null;
@@ -69,7 +69,7 @@ export async function confirmGlobalInstall(targetRoot: string, targetAgentsDir: 
 
   if (!terminalInput || !terminalOutput) {
     console.error(prompt);
-    console.error("Re-run interactively to confirm the install.");
+    console.error('Re-run interactively to confirm the install.');
     process.exit(1);
   }
 
@@ -78,7 +78,7 @@ export async function confirmGlobalInstall(targetRoot: string, targetAgentsDir: 
   try {
     const response = await rl.question(prompt);
     if (!isYes(response)) {
-      console.log("Aborted.");
+      console.log('Aborted.');
       process.exit(1);
     }
   } finally {

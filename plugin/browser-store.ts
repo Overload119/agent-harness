@@ -8,25 +8,34 @@
  * reload. "local" also survives closing the window and restarting BB, and is
  * shared by every BB window on this machine.
  */
-export type BrowserStore = "local" | "session";
+export type BrowserStore = 'local' | 'session';
 
 function storage(kind: BrowserStore): Storage | null {
-  try { return kind === "local" ? window.localStorage : window.sessionStorage; }
-  catch { return null; }
+  try {
+    return kind === 'local' ? window.localStorage : window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 /** The stored text as it is, or null. For a `useSyncExternalStore` snapshot, which needs a stable value. */
 export function readStoredText(kind: BrowserStore, key: string): string | null {
-  try { return storage(kind)?.getItem(key) ?? null; }
-  catch { return null; }
+  try {
+    return storage(kind)?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** The stored value, or `fallback` when nothing is stored or what is stored is not JSON. */
 export function readStored<T>(kind: BrowserStore, key: string, fallback: T): T {
   const text = readStoredText(kind, key);
   if (text === null) return fallback;
-  try { return JSON.parse(text) as T; }
-  catch { return fallback; }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return fallback;
+  }
 }
 
 /** False when the value could not be stored. The caller's own state is then the only copy. */
@@ -36,12 +45,17 @@ export function writeStored(kind: BrowserStore, key: string, value: unknown): bo
     if (!target) return false;
     target.setItem(key, JSON.stringify(value));
     return true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 export function removeStored(kind: BrowserStore, key: string) {
-  try { storage(kind)?.removeItem(key); }
-  catch { /* nothing to remove from a storage that cannot be reached */ }
+  try {
+    storage(kind)?.removeItem(key);
+  } catch {
+    /* nothing to remove from a storage that cannot be reached */
+  }
 }
 
 /** Every stored key that starts with `prefix`. */
@@ -55,5 +69,7 @@ export function storedKeys(kind: BrowserStore, prefix: string): string[] {
       if (key?.startsWith(prefix)) keys.push(key);
     }
     return keys;
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }

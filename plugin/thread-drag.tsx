@@ -1,12 +1,12 @@
-import { useMemo, type PointerEvent, type ReactNode } from "react";
-import { experimental_useSidebarThreadSplit as useSidebarThreadSplit } from "@get-bb/plugin-sdk/app";
+import { useMemo, type PointerEvent, type ReactNode } from 'react';
+import { experimental_useSidebarThreadSplit as useSidebarThreadSplit } from '@get-bb/plugin-sdk/app';
 
 export type ThreadDragProps = { onPointerDown?: (event: PointerEvent<HTMLElement>) => void };
 
 // bb's own name for its left sidebar. bb starts a drag from there only once the pointer leaves it.
 const BB_SIDEBAR = '[data-sidebar="sidebar"]';
 // The element bb mounts a plugin view in. Its parent is the area the view fills: for a tab, the right panel.
-const BB_PLUGIN_ROOT = "[data-bb-plugin-root]";
+const BB_PLUGIN_ROOT = '[data-bb-plugin-root]';
 
 /**
  * Hands a press on a thread row to bb's split drag (`start`, from
@@ -26,7 +26,9 @@ export function startThreadDrag(event: PointerEvent<HTMLElement>, start: (event:
   const row = event.currentTarget;
   if (event.button !== 0 || row.closest(BB_SIDEBAR)) return start(event);
   const area = row.closest(BB_PLUGIN_ROOT)?.parentElement ?? row;
-  const press: PointerEvent<HTMLElement> = Object.create(event, { currentTarget: { value: document.createElement("div") } });
+  const press: PointerEvent<HTMLElement> = Object.create(event, {
+    currentTarget: { value: document.createElement('div') },
+  });
   const move = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
     const { left, right, top, bottom } = area.getBoundingClientRect();
     if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) return;
@@ -34,13 +36,13 @@ export function startThreadDrag(event: PointerEvent<HTMLElement>, start: (event:
     start(press);
   };
   const stop = () => {
-    window.removeEventListener("pointermove", move, true);
-    window.removeEventListener("pointerup", stop, true);
-    window.removeEventListener("pointercancel", stop, true);
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', stop, true);
+    window.removeEventListener('pointercancel', stop, true);
   };
-  window.addEventListener("pointermove", move, true);
-  window.addEventListener("pointerup", stop, true);
-  window.addEventListener("pointercancel", stop, true);
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerup', stop, true);
+  window.addEventListener('pointercancel', stop, true);
 }
 
 /**
@@ -58,10 +60,16 @@ export function startThreadDrag(event: PointerEvent<HTMLElement>, start: (event:
  */
 export function useThreadDrag(threadId: string): ThreadDragProps {
   const start = useSidebarThreadSplit(threadId).splitProps.onPointerDown;
-  return useMemo(() => start ? { onPointerDown: event => startThreadDrag(event, start) } : {}, [start]);
+  return useMemo(() => (start ? { onPointerDown: (event) => startThreadDrag(event, start) } : {}), [start]);
 }
 
 /** `useThreadDrag` for one row of a list: `<ThreadDrag threadId={id}>{drag => <button {...drag} />}</ThreadDrag>`. */
-export function ThreadDrag({ threadId, children }: { threadId: string; children: (drag: ThreadDragProps) => ReactNode }) {
+export function ThreadDrag({
+  threadId,
+  children,
+}: {
+  threadId: string;
+  children: (drag: ThreadDragProps) => ReactNode;
+}) {
   return children(useThreadDrag(threadId));
 }

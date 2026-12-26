@@ -1,0 +1,4 @@
+dist/
+bin/
+src/plugin/skills.ts
+src/plugin/instructions.ts

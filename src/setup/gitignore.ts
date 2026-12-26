@@ -1,16 +1,13 @@
-import path from "node:path";
+import path from 'node:path';
 
-import { readTextIfExists } from "./fs";
+import { readTextIfExists } from './fs';
 
-const GITIGNORE_ENTRIES = [
-  "/.agents/agent-harness-install.json",
-  ".agent-harness/",
-];
+const GITIGNORE_ENTRIES = ['/.agents/agent-harness-install.json', '.agent-harness/'];
 
 export async function ensureGitignoreEntry(targetRoot: string, dryRun: boolean): Promise<boolean> {
-  const gitignorePath = path.join(targetRoot, ".gitignore");
+  const gitignorePath = path.join(targetRoot, '.gitignore');
   const content = await readTextIfExists(gitignorePath);
-  const lines = content === "" ? [] : content.split(/\r?\n/);
+  const lines = content === '' ? [] : content.split(/\r?\n/);
 
   const missingEntries = GITIGNORE_ENTRIES.filter((entry) => !lines.includes(entry));
 
@@ -27,7 +24,8 @@ export async function ensureGitignoreEntry(targetRoot: string, dryRun: boolean):
 
   let nextContent = content;
   for (const entry of missingEntries) {
-    nextContent = nextContent.endsWith("\n") || nextContent === "" ? `${nextContent}${entry}\n` : `${nextContent}\n${entry}\n`;
+    nextContent =
+      nextContent.endsWith('\n') || nextContent === '' ? `${nextContent}${entry}\n` : `${nextContent}\n${entry}\n`;
     console.log(`Updated .gitignore: added ${entry}`);
   }
   await Bun.write(gitignorePath, nextContent);

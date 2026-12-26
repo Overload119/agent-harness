@@ -35,7 +35,7 @@ type RowLike = {
 
 function nested(row: RowLike): RowLike[] {
   const list = Array.isArray(row.childRows) ? row.childRows : Array.isArray(row.children) ? row.children : [];
-  return list.filter((child): child is RowLike => typeof child === "object" && child !== null);
+  return list.filter((child): child is RowLike => typeof child === 'object' && child !== null);
 }
 
 /**
@@ -45,24 +45,30 @@ function nested(row: RowLike): RowLike[] {
  */
 export function collectThreadMessages(rows: readonly unknown[], into?: ThreadMessages): ThreadMessages {
   const result: ThreadMessages = into ?? { messages: [], rowSeqs: new Map() };
-  const seen = new Set(result.messages.map(message => message.seq));
+  const seen = new Set(result.messages.map((message) => message.seq));
   const visit = (row: RowLike) => {
-    if (typeof row.id === "string" && typeof row.sourceSeqStart === "number") {
+    if (typeof row.id === 'string' && typeof row.sourceSeqStart === 'number') {
       result.rowSeqs.set(row.id, row.sourceSeqStart);
     }
-    if (row.kind === "conversation" && row.role === "user" && row.initiator === "user"
-      && typeof row.messageSeq === "number" && typeof row.id === "string" && !seen.has(row.messageSeq)) {
+    if (
+      row.kind === 'conversation' &&
+      row.role === 'user' &&
+      row.initiator === 'user' &&
+      typeof row.messageSeq === 'number' &&
+      typeof row.id === 'string' &&
+      !seen.has(row.messageSeq)
+    ) {
       seen.add(row.messageSeq);
       result.messages.push({
         seq: row.messageSeq,
         rowId: row.id,
-        text: typeof row.text === "string" ? row.text : "",
-        createdAt: typeof row.createdAt === "number" ? row.createdAt : 0,
+        text: typeof row.text === 'string' ? row.text : '',
+        createdAt: typeof row.createdAt === 'number' ? row.createdAt : 0,
       });
     }
     nested(row).forEach(visit);
   };
-  for (const row of rows) if (typeof row === "object" && row !== null) visit(row as RowLike);
+  for (const row of rows) if (typeof row === 'object' && row !== null) visit(row as RowLike);
   result.messages.sort((a, b) => a.seq - b.seq);
   return result;
 }
@@ -70,7 +76,7 @@ export function collectThreadMessages(rows: readonly unknown[], into?: ThreadMes
 /** The SDK call this module needs, kept narrow so tests can fake it. */
 export type TimelineReader = (args: {
   threadId: string;
-  deferContent: "true";
+  deferContent: 'true';
   beforeAnchorId?: string;
   beforeAnchorSeq?: string;
   signal?: AbortSignal;
@@ -87,14 +93,16 @@ export const MAX_TIMELINE_PAGES = 200;
  * `deferContent` leaves out tool output, which this list never shows.
  */
 export async function loadThreadMessages(
-  readTimeline: TimelineReader, threadId: string, signal?: AbortSignal,
+  readTimeline: TimelineReader,
+  threadId: string,
+  signal?: AbortSignal,
 ): Promise<ThreadMessages> {
   const result: ThreadMessages = { messages: [], rowSeqs: new Map() };
   let cursor: { anchorId: string; anchorSeq: number } | null = null;
   for (let page = 0; page < MAX_TIMELINE_PAGES; page++) {
     const response = await readTimeline({
       threadId,
-      deferContent: "true",
+      deferContent: 'true',
       signal,
       ...(cursor ? { beforeAnchorId: cursor.anchorId, beforeAnchorSeq: String(cursor.anchorSeq) } : {}),
     });
@@ -115,29 +123,31 @@ export type RenderedRow = { rowId: string; top: number };
  * row belongs to this thread.
  */
 export function currentMessageSeq(
-  data: ThreadMessages, rendered: readonly RenderedRow[], readingLine: number,
+  data: ThreadMessages,
+  rendered: readonly RenderedRow[],
+  readingLine: number,
 ): number | null {
-  const known = rendered.filter(row => data.rowSeqs.has(row.rowId));
+  const known = rendered.filter((row) => data.rowSeqs.has(row.rowId));
   if (known.length === 0 || data.messages.length === 0) return null;
-  const crossing = known.filter(row => row.top <= readingLine).at(-1) ?? known[0]!;
+  const crossing = known.filter((row) => row.top <= readingLine).at(-1) ?? known[0]!;
   const seq = data.rowSeqs.get(crossing.rowId)!;
-  const atOrBefore = data.messages.filter(message => message.seq <= seq).at(-1);
+  const atOrBefore = data.messages.filter((message) => message.seq <= seq).at(-1);
   return (atOrBefore ?? data.messages[0]!).seq;
 }
 
 /** Collapse whitespace so a message reads as a compact preview. */
 export function previewText(text: string): string {
-  const compact = text.replace(/\s+/g, " ").trim();
-  return compact.length > 0 ? compact : "(attachment only)";
+  const compact = text.replace(/\s+/g, ' ').trim();
+  return compact.length > 0 ? compact : '(attachment only)';
 }
 
 /** Case-insensitive match on every word of the query. */
 export function filterMessages(messages: readonly UserMessage[], query: string): UserMessage[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...messages];
-  return messages.filter(message => {
+  return messages.filter((message) => {
     const text = message.text.toLowerCase();
-    return words.every(word => text.includes(word));
+    return words.every((word) => text.includes(word));
   });
 }
 
@@ -149,20 +159,20 @@ const THREAD_PATH = /^\/(?:projects\/[^/]+\/)?threads\/([^/]+)\/?$/;
  * `@thread:<id>#msg=<seq>` links use. Keeps the current path when it already
  * shows this thread, so the pane and project stay the same.
  */
-export function messageHref(
-  pathname: string, threadId: string, projectId: string | null, seq: number,
-): string {
+export function messageHref(pathname: string, threadId: string, projectId: string | null, seq: number): string {
   const match = THREAD_PATH.exec(pathname);
-  const path = match && decodeURIComponent(match[1]!) === threadId
-    ? pathname.replace(/\/$/, "")
-    : projectId ? `/projects/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(threadId)}`
-      : `/threads/${encodeURIComponent(threadId)}`;
+  const path =
+    match && decodeURIComponent(match[1]!) === threadId
+      ? pathname.replace(/\/$/, '')
+      : projectId
+        ? `/projects/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(threadId)}`
+        : `/threads/${encodeURIComponent(threadId)}`;
   return `${path}#msg=${seq}`;
 }
 
 export function relativeTime(createdAt: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - createdAt) / 1000));
-  if (seconds < 60) return "now";
+  if (seconds < 60) return 'now';
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.round(minutes / 60);

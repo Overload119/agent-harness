@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs before a commit: format check, lint, and the production typecheck.
+# Enable once per checkout: bun run setup:hooks
+exec bun run precommit

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * Makes a text box as tall as its text. The box starts at its `rows` height
@@ -14,13 +14,16 @@ export function useAutoGrow(value: string) {
   const fit = () => {
     const node = box.current;
     if (!node) return;
-    if (node.value === "") byHand.current = false;
+    if (node.value === '') byHand.current = false;
     // A height this hook did not set means the user dragged the handle.
     else if (set.current && Math.abs(node.offsetHeight - set.current.height) > 1) byHand.current = true;
     if (byHand.current) return;
-    node.style.height = "auto";
+    node.style.height = 'auto';
     // Zero means the box is not laid out (hidden, or a test DOM): leave its height to CSS.
-    if (node.scrollHeight === 0) { set.current = null; return; }
+    if (node.scrollHeight === 0) {
+      set.current = null;
+      return;
+    }
     node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
     set.current = { height: node.offsetHeight, width: node.offsetWidth };
   };
@@ -28,8 +31,10 @@ export function useAutoGrow(value: string) {
   // A narrower or wider panel wraps the text differently, so fit again when the width changes.
   useLayoutEffect(() => {
     const node = box.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => { if (set.current && Math.abs(node.offsetWidth - set.current.width) > 1) fit(); });
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (set.current && Math.abs(node.offsetWidth - set.current.width) > 1) fit();
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

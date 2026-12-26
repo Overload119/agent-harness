@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { access } from "node:fs/promises";
+import { createHash } from 'node:crypto';
+import { access } from 'node:fs/promises';
 
 export async function pathExists(targetPath: string): Promise<boolean> {
   try {
@@ -12,20 +12,20 @@ export async function pathExists(targetPath: string): Promise<boolean> {
 
 export async function readTextIfExists(filePath: string): Promise<string> {
   if (!(await pathExists(filePath))) {
-    return "";
+    return '';
   }
 
   return Bun.file(filePath).text();
 }
 
 export async function hashFile(filePath: string): Promise<string> {
-  const hash = createHash("sha256");
+  const hash = createHash('sha256');
   hash.update(await Bun.file(filePath).bytes());
-  return hash.digest("hex");
+  return hash.digest('hex');
 }
 
 export function hashContent(content: string): string {
-  const hash = createHash("sha256");
+  const hash = createHash('sha256');
   hash.update(content);
-  return hash.digest("hex");
+  return hash.digest('hex');
 }

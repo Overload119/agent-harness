@@ -1,13 +1,9 @@
-import { renderMermaidSVG } from "beautiful-mermaid";
+import { renderMermaidSVG } from 'beautiful-mermaid';
 
 const MERMAID_FENCE_PATTERN = /```mermaid\s*([\s\S]*?)```/i;
 
 function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
 export function extractMermaidSource(input: string): string {
@@ -15,7 +11,7 @@ export function extractMermaidSource(input: string): string {
   const source = (match?.[1] ?? input).trim();
 
   if (!source) {
-    throw new Error("Mermaid source cannot be empty.");
+    throw new Error('Mermaid source cannot be empty.');
   }
 
   return source;
@@ -24,14 +20,14 @@ export function extractMermaidSource(input: string): string {
 export function renderMermaidArtifactHtml(input: string): string {
   const source = extractMermaidSource(input);
   const svg = renderMermaidSVG(source, {
-    bg: "#f8fafc",
-    fg: "#0f172a",
-    line: "#475569",
-    accent: "#0f766e",
-    muted: "#64748b",
-    surface: "#e2e8f0",
-    border: "#94a3b8",
-    font: "Iowan Old Style, Georgia, serif",
+    bg: '#f8fafc',
+    fg: '#0f172a',
+    line: '#475569',
+    accent: '#0f766e',
+    muted: '#64748b',
+    surface: '#e2e8f0',
+    border: '#94a3b8',
+    font: 'Iowan Old Style, Georgia, serif',
     padding: 32,
   });
 

@@ -34,12 +34,37 @@ const MAX_EXPANSIONS = 40;
 export const RECENCY_BOOST = 0.15;
 export const RECENCY_HALF_LIFE_DAYS = 5;
 
-const STOP_WORDS = new Set(["a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on", "or", "the", "to", "with"]);
+const STOP_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'are',
+  'as',
+  'at',
+  'be',
+  'by',
+  'for',
+  'from',
+  'in',
+  'is',
+  'it',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with',
+]);
 
 /** Lowercase words of letters and digits, accents removed, stop words and single letters left out. */
 export function tokenize(text: string): string[] {
-  const words = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  return words.filter(word => (word.length > 1 || /\d/.test(word)) && !STOP_WORDS.has(word));
+  const words =
+    text
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.filter((word) => (word.length > 1 || /\d/.test(word)) && !STOP_WORDS.has(word));
 }
 
 export type SearchDoc = { id: string; title: string; text: string; lastActiveAt: number };
@@ -76,12 +101,14 @@ export function buildIndex(input: readonly SearchDoc[]): SearchIndex {
     textTotal += indexed.text.length;
     for (const word of new Set([...indexed.title.tf.keys(), ...indexed.text.tf.keys()])) {
       const list = postings.get(word);
-      if (list) list.push(doc.id); else postings.set(word, [doc.id]);
+      if (list) list.push(doc.id);
+      else postings.set(word, [doc.id]);
     }
   }
   const count = Math.max(docs.size, 1);
   return {
-    docs, postings,
+    docs,
+    postings,
     df: new Map([...postings].map(([word, ids]) => [word, ids.length])),
     avgLength: { title: titleTotal / count || 1, text: textTotal / count || 1 },
     vocabulary: [...postings.keys()],
@@ -99,7 +126,8 @@ export function editDistance(a: string, b: string, max: number): number {
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       let value = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) value = Math.min(value, previous2[j - 2]! + 1);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        value = Math.min(value, previous2[j - 2]! + 1);
       current.push(value);
       rowMin = Math.min(rowMin, value);
     }
@@ -117,17 +145,26 @@ export function editDistance(a: string, b: string, max: number): number {
  */
 export function expandWord(word: string, vocabulary: readonly string[], typing = false): Map<string, number> {
   const found = new Map<string, number>();
-  const offer = (term: string, weight: number) => { if (weight > (found.get(term) ?? 0)) found.set(term, weight); };
+  const offer = (term: string, weight: number) => {
+    if (weight > (found.get(term) ?? 0)) found.set(term, weight);
+  };
   const prefixFrom = typing ? 2 : 3;
   const typos = word.length >= 8 ? 2 : word.length >= 4 ? 1 : 0;
   for (const term of vocabulary) {
-    if (term === word) { offer(term, MATCH_WEIGHT.exact); continue; }
-    if (word.length >= prefixFrom && term.startsWith(word)) { offer(term, MATCH_WEIGHT.prefix); continue; }
+    if (term === word) {
+      offer(term, MATCH_WEIGHT.exact);
+      continue;
+    }
+    if (word.length >= prefixFrom && term.startsWith(word)) {
+      offer(term, MATCH_WEIGHT.prefix);
+      continue;
+    }
     if (typos === 0 || /^\d+$/.test(word)) continue;
     const distance = editDistance(word, term, typos);
     if (distance === 1) offer(term, MATCH_WEIGHT.typo1);
     else if (distance === 2 && typos >= 2) offer(term, MATCH_WEIGHT.typo2);
-    else if (term.length > word.length && editDistance(word, term.slice(0, word.length), 1) === 1) offer(term, MATCH_WEIGHT.typoPrefix);
+    else if (term.length > word.length && editDistance(word, term.slice(0, word.length), 1) === 1)
+      offer(term, MATCH_WEIGHT.typoPrefix);
   }
   return new Map([...found].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length).slice(0, MAX_EXPANSIONS));
 }
@@ -139,9 +176,10 @@ const idf = (index: SearchIndex, word: string) => {
 
 /** BM25F of one index word in one thread: field frequencies weighted and length-normalized, then saturated once. */
 export function bm25f(index: SearchIndex, word: string, doc: IndexedDoc): number {
-  const part = (f: Field, average: number, weight: number) => weight * (f.tf.get(word) ?? 0) / (1 - B + B * f.length / average);
+  const part = (f: Field, average: number, weight: number) =>
+    (weight * (f.tf.get(word) ?? 0)) / (1 - B + (B * f.length) / average);
   const tf = part(doc.title, index.avgLength.title, TITLE_WEIGHT) + part(doc.text, index.avgLength.text, 1);
-  return tf === 0 ? 0 : idf(index, word) * tf * (K1 + 1) / (tf + K1);
+  return tf === 0 ? 0 : (idf(index, word) * tf * (K1 + 1)) / (tf + K1);
 }
 
 export const recencyFactor = (lastActiveAt: number, now: number) =>
@@ -159,7 +197,11 @@ export type RankOptions = {
 };
 
 /** Threads that match the query, best first. Ties keep the more recent thread first. */
-export function rank(index: SearchIndex, query: string, { now = Date.now(), include, limit = 30, recency = true }: RankOptions = {}): Ranked[] {
+export function rank(
+  index: SearchIndex,
+  query: string,
+  { now = Date.now(), include, limit = 30, recency = true }: RankOptions = {},
+): Ranked[] {
   const words = [...new Set(tokenize(query))];
   if (words.length === 0) return [];
   const typingLast = !/\s$/.test(query);
@@ -171,7 +213,7 @@ export function rank(index: SearchIndex, query: string, { now = Date.now(), incl
         if (include && !include(id)) continue;
         const score = weight * bm25f(index, term, index.docs.get(id)!);
         let perWord = best.get(id);
-        if (!perWord) best.set(id, perWord = new Map());
+        if (!perWord) best.set(id, (perWord = new Map()));
         if (score > (perWord.get(word) ?? 0)) perWord.set(word, score);
       }
     }
@@ -179,12 +221,22 @@ export function rank(index: SearchIndex, query: string, { now = Date.now(), incl
   const ranked: Ranked[] = [];
   for (const [id, perWord] of best) {
     const sum = [...perWord.values()].reduce((total, value) => total + value, 0);
-    const bm25 = sum * perWord.size / words.length;
+    const bm25 = (sum * perWord.size) / words.length;
     const doc = index.docs.get(id)!;
-    ranked.push({ id, bm25, matched: perWord.size, score: recency ? bm25 * recencyFactor(doc.lastActiveAt, now) : bm25 });
+    ranked.push({
+      id,
+      bm25,
+      matched: perWord.size,
+      score: recency ? bm25 * recencyFactor(doc.lastActiveAt, now) : bm25,
+    });
   }
   return ranked
-    .sort((a, b) => b.score - a.score || index.docs.get(b.id)!.lastActiveAt - index.docs.get(a.id)!.lastActiveAt || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        index.docs.get(b.id)!.lastActiveAt - index.docs.get(a.id)!.lastActiveAt ||
+        a.id.localeCompare(b.id),
+    )
     .slice(0, limit);
 }
 
@@ -193,7 +245,7 @@ export const isRecent = (lastActiveAt: number, now: number) => now - lastActiveA
 /** How long ago: minutes under an hour, hours under a day, then days and months. */
 export function ageLabel(at: number, now: number) {
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "<1 min ago";
+  if (minutes < 1) return '<1 min ago';
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`;
   const days = Math.floor(minutes / (24 * 60));
@@ -201,9 +253,15 @@ export function ageLabel(at: number, now: number) {
 }
 
 /** The thread roles the harness's delegation skills put at the start of a title, for example "PM: Search". */
-export type ThreadRole = "chief-of-staff" | "pm" | "coder" | "analyst";
+export type ThreadRole = 'chief-of-staff' | 'pm' | 'coder' | 'analyst';
 const ROLE_PREFIX = /^[^\p{L}\p{N}]*(Chief of Staff|PM Lead|PM|Coder|Analyst):/u;
-const ROLES: Record<string, ThreadRole> = { "Chief of Staff": "chief-of-staff", "PM Lead": "pm", PM: "pm", Coder: "coder", Analyst: "analyst" };
+const ROLES: Record<string, ThreadRole> = {
+  'Chief of Staff': 'chief-of-staff',
+  'PM Lead': 'pm',
+  PM: 'pm',
+  Coder: 'coder',
+  Analyst: 'analyst',
+};
 
 /** The role a title starts with, or null. An emoji or other symbols may come first; a role named later in the title does not count. */
-export const threadRole = (title: string): ThreadRole | null => ROLES[title.match(ROLE_PREFIX)?.[1] ?? ""] ?? null;
+export const threadRole = (title: string): ThreadRole | null => ROLES[title.match(ROLE_PREFIX)?.[1] ?? ''] ?? null;

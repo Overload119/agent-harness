@@ -1,16 +1,16 @@
-import { readlink, readdir } from "node:fs/promises";
-import path from "node:path";
+import { readlink, readdir } from 'node:fs/promises';
+import path from 'node:path';
 
-import { hashContent, hashFile, pathExists } from "./fs";
-import { renderTemplateFile } from "./template";
-import type { Manifest } from "./types";
+import { hashContent, hashFile, pathExists } from './fs';
+import { renderTemplateFile } from './template';
+import type { Manifest } from './types';
 
 export function manifestsEqual(left: Manifest, right: Manifest): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
 export function targetPathForSourceFile(relativePath: string): string {
-  return relativePath.endsWith(".liquid") ? relativePath.slice(0, -".liquid".length) : relativePath;
+  return relativePath.endsWith('.liquid') ? relativePath.slice(0, -'.liquid'.length) : relativePath;
 }
 
 export async function manifestFor(directory: string): Promise<Manifest> {
@@ -34,7 +34,7 @@ export async function manifestFor(directory: string): Promise<Manifest> {
 
       if (entry.isSymbolicLink()) {
         const linkTarget = await readlink(entryPath);
-        manifest[path.relative(directory, entryPath).replaceAll(path.sep, "/")] = `symlink:${linkTarget}`;
+        manifest[path.relative(directory, entryPath).replaceAll(path.sep, '/')] = `symlink:${linkTarget}`;
         continue;
       }
 
@@ -42,7 +42,7 @@ export async function manifestFor(directory: string): Promise<Manifest> {
         continue;
       }
 
-      manifest[path.relative(directory, entryPath).replaceAll(path.sep, "/")] = await hashFile(entryPath);
+      manifest[path.relative(directory, entryPath).replaceAll(path.sep, '/')] = await hashFile(entryPath);
     }
   }
 
@@ -50,10 +50,7 @@ export async function manifestFor(directory: string): Promise<Manifest> {
   return manifest;
 }
 
-export async function renderedManifestFor(
-  directory: string,
-  variables: Record<string, string>,
-): Promise<Manifest> {
+export async function renderedManifestFor(directory: string, variables: Record<string, string>): Promise<Manifest> {
   const manifest: Manifest = {};
 
   if (!(await pathExists(directory))) {
@@ -66,7 +63,7 @@ export async function renderedManifestFor(
 
     for (const entry of entries) {
       const entryPath = path.join(currentDirectory, entry.name);
-      const relativePath = path.relative(directory, entryPath).replaceAll(path.sep, "/");
+      const relativePath = path.relative(directory, entryPath).replaceAll(path.sep, '/');
       const targetRelativePath = targetPathForSourceFile(relativePath);
 
       if (entry.isDirectory()) {
@@ -84,7 +81,7 @@ export async function renderedManifestFor(
         continue;
       }
 
-      if (relativePath.endsWith(".liquid")) {
+      if (relativePath.endsWith('.liquid')) {
         manifest[targetRelativePath] = hashContent(await renderTemplateFile(entryPath, variables));
         continue;
       }

@@ -1,7 +1,7 @@
-import os from "node:os";
-import path from "node:path";
+import os from 'node:os';
+import path from 'node:path';
 
-export const HARNESS_DIR_NAME = ".agent-harness";
+export const HARNESS_DIR_NAME = '.agent-harness';
 
 function resolveHomeDir(): string {
   return process.env.HOME ?? process.env.USERPROFILE ?? os.homedir();
