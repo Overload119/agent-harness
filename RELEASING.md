@@ -27,30 +27,47 @@ new maintainer tooling alone is a patch.
 
 ## The SDK pin
 
-`engines.bb`, `engines.bbPluginSdk` and the `@get-bb/plugin-sdk` devDependency name
-the **oldest** BB and SDK this plugin supports. They do not follow the maintainer's
-local BB. Raising them because a newer BB is installed drops every user still on
-the older release, for a check that a second binary can answer instead.
+This plugin is maintained for one installation: the maintainer's, on the newest
+stable bb. So `engines.bb`, `engines.bbPluginSdk` and the `@get-bb/plugin-sdk`
+devDependency name the bb that is installed here, not an older release kept
+alive for other installs. `bb plugin outdated` tells anyone else which bb a
+version needs.
 
-`bun run test:all` judges the pin against the `bb` on `PATH`. When the local app is
+`bun run test:all` judges the pin against the `bb` on `PATH`. When that bb is
 newer than the pin, the `sdk` step is reported as SKIPPED and `--strict` fails.
-That is the signal to check the pin with a bb that matches it, not to raise the pin:
+The answer is to move the pin, in the candidate and before the release:
 
-```sh
-npm install --prefix /tmp/bb049 --ignore-scripts bb-app@0.49.0
-env -u BB_CLI PATH=/tmp/bb049/node_modules/.bin:$PATH bun run test:all --strict
-```
+1. Re-pin to the installed bb. `bb plugin types .` rewrites the pin and every
+   shimmed package whose declared version is behind (`sonner`, `vaul`, the
+   portal radix families, ...), and prints each change.
 
-`BB_CLI` must be unset: a `bb` binary that sees it re-execs to the app's own copy
-and reports the newer SDK instead.
+   ```sh
+   bb --version
+   bb plugin types .                                  # package.json
+   bun install                                        # bun.lock
+   npm install --package-lock-only --ignore-scripts   # package-lock.json
+   ```
 
-Bump the pin only when the supported floor itself moves, in the version branch and
-before the release, and say so in the Upgrade notes. The migration is mechanical but
-not free: `bb plugin types .` rewrites the pin and the shimmed package versions,
-`bun install` and `npm install --package-lock-only` follow, and
-`AH_REBUILD_SKILL_BUNDLES=1 bun run export:skills` rebuilds the Mermaid bundle whose
-stamp hashes `bun.lock`. Then fix what the new declarations report and raise the
-engines with the pin.
+   The Mermaid bundle's stamp hashes `bun.lock`, so a dependency change rebuilds
+   it; commit the result or the distribution test fails:
+
+   ```sh
+   AH_REBUILD_SKILL_BUNDLES=1 bun run export:skills
+   ```
+
+2. Raise `engines.bb` and `engines.bbPluginSdk` with the pin, and say so in the
+   Upgrade notes.
+
+3. Fix what the new declarations report, then gate:
+
+   ```sh
+   bun run test:all --strict
+   bun run precommit
+   ```
+
+   A package bb shims at runtime may need a test-DOM global it did not need
+   before (the 0.6.255 radix packages read `EventTarget` and `Document` from
+   `globalThis`). Read the SDK's own `bundled-types/` for renamed entry points.
 
 ## The flow
 

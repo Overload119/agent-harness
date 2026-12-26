@@ -56,11 +56,12 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ### Upgrade
 
-- No migration. The plugin ID, BB 0.49 minimum and SDK 0.6.132 pin are unchanged.
-  For `@main` and `@^0.7.0`, run `bb plugin update agent-harness`. Exact tags stay
-  pinned. Points and the project scope appear on first load; both read old
-  records without a rewrite.
-
+- **bb 0.52 or newer.** The plugin is typed and tested against SDK 0.6.255, the
+  SDK that bb 0.52.0 ships: `engines.bb` says `>=0.52` and the pin says `0.6.255`.
+  This plugin is maintained for one install on the newest stable bb; an older bb
+  reports "requires newer bb" and keeps its installed version.
+- No migration. The plugin ID and stored formats are unchanged. Points and the
+  project scope appear on first load; both read old records without a rewrite.
 
 ## [0.7.1](https://github.com/Overload119/agent-harness/releases/tag/v0.7.1) — 2026-12-21
 
