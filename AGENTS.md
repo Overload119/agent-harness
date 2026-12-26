@@ -29,7 +29,32 @@
 
 - Use Bun/TypeScript for scripts. Use `rg` for searches; do not assume `timeout`
   is available on every machine.
-- `bun run build:plugin` exports resources and builds the root BB plugin.
+- `bun run test:all` is the one entry point: `bun test`, `typecheck:plugin`,
+  `bb plugin types --check .`, `build:plugin`, `visual:report` and
+  `test:plugin:git`, in order, with per-step timing. It fails at the first failing
+  step; a check it cannot judge honestly (a local bb newer than the pinned SDK, a
+  machine with no browser for the pictures) is reported as SKIPPED, never as a
+  pass. `--strict` makes a skip a failure for a release, `--fast` drops
+  `test:plugin:git`, `--only <step>` runs one step.
+- A change that alters what a user sees adds a state to `scripts/visual-report.tsx`,
+  which writes one PNG per state to `.agent-harness/visual/` (plus a clip when
+  `ffmpeg` is present). A task ends with an artifact the user can look at and a
+  decision they can answer, not with a diff.
+- Every script and test resolves paths from its own file, never from the process
+  CWD or the main checkout, so the same commands work from a Git worktree. A new
+  worktree is prepared by the tracked `.bb-env-setup.sh` (`bun install`); do not
+  add `.worktreeinclude`, because nothing untracked is required.
+- `bun run build:plugin` exports resources and builds the root BB plugin. It must
+  leave every tracked file as it found it: the `build` step of `test:all` fails
+  otherwise. `dist/plugin-skills/ah-mermaid/scripts/render-mermaid.ts` is a Bun
+  bundler output with a committed stamp, reused while its stamp matches; rebuild
+  it with `AH_REBUILD_SKILL_BUNDLES=1 bun run export:skills` and commit both.
+- `bun run precommit` runs the format check, the linter and the production typecheck; `.githooks/pre-commit`
+  runs it before every commit (`bun run setup:hooks` once per checkout). `bun run format` and `bun run lint --fix`
+  are the fix halves. Generated files stay out of the formatter: see `.prettierignore`.
+- A card has no expandable section. Decisions and product reviews draw one `DecisionBriefing`: blocks, and the
+  review's own reason rows. Technical facts live in `--context` (printed by `decisions show` and the brief),
+  never behind a fold.
 - `bun run test:plugin` runs backend/component/distribution tests and typechecks
   production plugin entrypoints. `bb plugin types --check .` verifies the SDK pin.
 - Run `bun test test/setup/ test/harness/ test/support/` for retained installer

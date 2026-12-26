@@ -382,17 +382,108 @@ renders the portable selection to `dist/skills/` and all plugin skills to
 that helper can run outside this checkout. Bun is required to run the renderer.
 
 ```sh
-npm ci --include=dev
-bun run export:skills
-bun run build:plugin
-bun run test:plugin
-bun test test/setup/ test/harness/ test/support/
+bun install
+bun run test:all
 ```
+
+`bun run test:all` is the one entry point. It runs every check this repository
+has, one after another, and prints each step's result and time:
+
+| Step | What it proves |
+| --- | --- |
+| `tests` | `bun test --timeout 30000` passes |
+| `types` | `tsc -p tsconfig.plugin.json` accepts the production entrypoints |
+| `sdk` | `bb plugin types --check .` accepts the SDK and shimmed-package pins |
+| `build` | `bun run build:plugin` succeeds **and changes no tracked file** |
+| `visual` | `bun run visual:report` writes a PNG per changed state, plus a short clip |
+| `git-install` | a clean `git archive` builds as BB installs it (`test:plugin:git`) |
+
+A step that cannot be judged honestly is reported as `SKIPPED` with its reason and
+the summary says it did not pass. The common case is `sdk`: a local bb newer than
+the pinned SDK reports every shimmed package as stale, which says nothing about
+this plugin, so the pin is checked with a bb that matches it (see
+[RELEASING.md](RELEASING.md)). `--strict` turns a skip into a failure for a
+release; `--fast` drops `git-install`, which needs Git and npm's network;
+`--only <step>` runs one step.
+
+The harness writes nothing itself. The steps write inside this checkout's ignored
+`dist/` and `.agent-harness/visual/`, and inside temp directories that they create
+and remove. Nothing is installed into BB.
+
+### See the change, don't read it
+
+`bun run visual:report` draws what this plugin renders and saves it as pictures:
+one PNG per state, an `index.html` that shows them, and — when `ffmpeg` is installed
+— a short `states.mp4` that steps through them. It renders from the same component
+code and the same `decisions.css` the plugin ships, so a state cannot drift from
+what a user sees. The output lands in `.agent-harness/visual/<timestamp>/`, which
+keeps only the newest run, with a `manifest.json` that names every file.
+
+The states live in `scripts/visual-report.tsx`. Add one there when a change alters
+what a user sees; a change with no picture in that list has no visual proof. It
+needs Chrome, Chromium or a Playwright Chromium: without one it exits 3 and the
+`visual` step of `test:all` reports SKIPPED, never a pass.
+
+A finished task ends with an artifact the user can look at and a **decision** they
+can answer, not with a diff. Put the pictures on the artifact (`ffmpeg` writes the
+clip; `open-artifacts` or the review page shows them) and attach it to a decision
+with `--review-url` / `--proof-screenshot` / `--proof-video`, or link it from the
+brief with `--proof-link`.
 
 Commit the templates, rendered skill directories, generated instruction module,
 and lockfiles together. BB rebuilds the app/server bundles during Git installation;
-those bundles are not maintained source. `bb plugin types --check .` checks the SDK
-pin. After rebuilding an installed local copy, use `bb plugin reload agent-harness`.
+those bundles are not maintained source. After rebuilding an installed local copy,
+use `bb plugin reload agent-harness`.
+
+### Before a commit
+
+```sh
+bun run precommit        # format check, lint, typecheck
+bun run format           # rewrite the code in the repo's style
+bun run lint --fix       # fix the mechanical lint findings
+bun run setup:hooks      # once per checkout: run precommit before every commit
+```
+
+The formatter and the linter are Bun's own (`bun fmt`, `bun lint`), with one setting chosen here: a 120
+character line. They cover `src/`, `plugin/`, `scripts/`, `test/`, `app.tsx` and `server.ts`. Generated
+files stay out (`.prettierignore`: `dist/`, `bin/`, `src/plugin/skills.ts`, `src/plugin/instructions.ts`),
+because the build rewrites them and a formatted copy would only show up as drift. Lint warnings are
+reported and do not block; an error does.
+
+### The Mermaid helper is a build product
+
+`dist/plugin-skills/ah-mermaid/scripts/render-mermaid.ts` is the one committed
+resource that is compiler output rather than a rendered template. Bun's bundler
+lays out and names its own code, so two Bun releases write two different, equally
+correct files for the same input. Rebuilding it on every machine would put a
+1.5 MB diff in every contributor's tree and fail the distribution test.
+
+So the bundle carries a stamp, `render-mermaid.ts.build.json`, that records a hash
+of everything that changes it (the renderer script and `bun.lock`) and the Bun
+that wrote it. The export reuses the committed bundle while that hash matches,
+whatever Bun runs it, and rebuilds only when the inputs change. After changing
+the renderer or a dependency it bundles, run `bun run export:skills` and commit
+both files; `AH_REBUILD_SKILL_BUNDLES=1 bun run export:skills` forces a rebuild.
+The distribution test compares the stamp, never the bundle's bytes, and runs the
+bundle to prove it works.
+
+### Work in a Git worktree
+
+The checks read every path from the checkout they run in, so they work from the
+main checkout and from any Git worktree. A new worktree has no `node_modules` and
+no `dist/` bundles; `.bb-env-setup.sh` installs the dependencies, and bb runs it
+automatically for a worktree it creates. By hand, in any worktree:
+
+```sh
+bash .bb-env-setup.sh
+bun run test:all
+```
+
+`bb plugin build` and `bb plugin dev` build the `dist/` bundles when they need
+them. The tracked generated resources are already in the checkout, and the `build`
+step fails if a source change needs a new export. This repository needs no
+`.worktreeinclude`: nothing untracked is required, and machine-local files such as
+`.agent-harness/` are created inside the worktree that uses them.
 
 Tests cover instruction delivery, source isolation, native fork attribution,
 question labels, pagination, archive/undo, repeated clicks, failed refreshes,
