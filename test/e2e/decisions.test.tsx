@@ -237,7 +237,8 @@ ${css}</style></head><body><main><div class="decisions-panel"><div class="decisi
     expect(entry).toMatchObject({
       decisionId: decision.id,
       day: today,
-      projectId: 'project-1',
+      // The asking thread's own project, which this BB gives it: the ledger keeps days per project.
+      projectId: SEARCH,
       points: decision.points,
       kind: 'decision',
     });
@@ -251,7 +252,7 @@ ${css}</style></head><body><main><div class="decisions-panel"><div class="decisi
     ]);
     expect(points.totals).toEqual({ points: decision.points, decisions: 1 });
     say(
-      `\n## 5. The points it earned\n\nledger → one entry for ${decision.id}: ${decision.points} points on ${today}, project project-1. The points RPC returns one day worth ${points.days[0]!.points}.`,
+      `\n## 5. The points it earned\n\nledger → one entry for ${decision.id}: ${decision.points} points on ${today}, project ${SEARCH}. The points RPC returns one day worth ${points.days[0]!.points}.`,
     );
 
     // 6. The CLI prints it back, decided, and it leaves the open list.
@@ -312,7 +313,7 @@ ${css}</style></head><body><main><div class="decisions-panel"><div class="decisi
     // A reader on a thread no scope shows gets the whole chart instead of an empty one.
     expect(chart('project', SEARCH, 'feedworker')).toHaveLength(4);
     say(
-      `\n## 6. Two projects\n\nThe list names the project of each item: ${both.map((item) => `${item.id} → ${item.projectId}`).join(', ')}.\n` +
+      `\n## 7. Two projects\n\nThe list names the project of each item: ${both.map((item) => `${item.id} → ${item.projectId}`).join(', ')}.\n` +
         `The project scope of ${SEARCH} holds ${inScope('project', SEARCH).length} of ${both.length}; All holds ${inScope('all', SEARCH).length}.\n` +
         `The hierarchy draws ${chart('project', SEARCH, 'worker').join(', ')} for ${SEARCH}, ${chart('project', FEED, 'feedworker').join(', ')} for ${FEED}, and every thread for a reader outside both.`,
     );
