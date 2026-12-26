@@ -5,6 +5,58 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+### Added
+
+- **Decision points.** Every decision and product review carries a value from
+  0 to 1000, set with `--points` or suggested from what the item already holds
+  (a brief, mock tabs, options, linked decisions, blocking, a review). The card
+  shows the value, answering awards it once to a per-day ledger, a `+N points`
+  toast names today's total, and a **Points** view draws the year as a
+  contribution grid with today, this week, day streak and all-time totals.
+  The ledger starts when this version does; earlier answers are not backfilled.
+- **Project scoping.** Decisions, Product Review and Hierarchy now open on the
+  open thread's project, with the PM tree and All one click away, each with its
+  own count. The choice is remembered per thread. Every listed item carries
+  `projectId`, so `decisions list --json` can group by project.
+- **Replace a review's pictures in place.** `decisions review <id>
+  --proof-screenshot <path>` swaps an open review's screenshots, with the same
+  freshness, size and count rules as recording. The card then says
+  **Pictures replaced 4m ago**, names the thread in the tooltip, and a review
+  with a merge offer rotates its revision, so an older approval cannot be used.
+- **Preview lanes for contributors.** `bun run preview` serves the built panel
+  against the fake host, where a click really runs `decideDecision`; `bun run
+  preview:bb` starts an isolated `bb-server` in a temp directory, installs this
+  checkout into it and proves a page draws. Both stay out of the gate.
+- **One check entry point.** `bun run test:all` runs tests, types, the SDK pin,
+  the build with a tracked-file drift check, the picture report and the clean
+  archive install, each timed, and reports a check it cannot judge as SKIPPED
+  rather than a pass. `bun run visual:report` renders the changed screens from
+  the shipped components; `test/e2e` walks a whole answer journey on a fake BB.
+- **Skill evals.** `bun run eval:skills` runs a case by hand against a pinned
+  model and grades it with another model family; it is never scheduled and
+  never part of the gate.
+
+### Changed
+
+- Decision and review cards draw four labelled blocks (summary, what changes,
+  what passed, where and if you wait), one bordered row per fact, and no
+  expandable section; technical facts live in `--context`, which `decisions
+  show` prints in full.
+- The repository is formatted with `bun fmt` and gated by `.githooks/pre-commit`
+  (`bun run setup:hooks` once per checkout). `.prettierrc` now pins the settings,
+  so a checkout outside your home formats identically.
+- `.bb-env-setup.sh` prepares a fresh Git worktree with one command, and the
+  Mermaid bundle carries a build stamp so a different Bun does not rewrite a
+  tracked file.
+
+### Upgrade
+
+- No migration. The plugin ID, BB 0.49 minimum and SDK 0.6.132 pin are unchanged.
+  For `@main` and `@^0.7.0`, run `bb plugin update agent-harness`. Exact tags stay
+  pinned. Points and the project scope appear on first load; both read old
+  records without a rewrite.
+
+
 ## [0.7.1](https://github.com/Overload119/agent-harness/releases/tag/v0.7.1) — 2026-12-21
 
 ### Added
