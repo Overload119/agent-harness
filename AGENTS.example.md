@@ -7,14 +7,17 @@ rules in that project. Installing skill files alone does not activate this block
 
 ## Communication and working files
 
-- Use `plain-communication` for user-facing explanations, questions, updates,
-  and reviews. Preserve exact identifiers, negations, conditions, and uncertainty.
-- Before sending a message with two or more prose paragraphs, use `adhd` to
-  put one shorter plain-language version first, under `**tl;dr**`, then a
-  horizontal rule (`---`), then the full message. Count paragraphs before the summary; headings, lists, tables,
-  quotes, and code blocks do not count. Do not reformat to evade the threshold.
-  A direct `/adhd` request returns only the rewrite. Respect explicit requests
-  for no summary and exact output formats that cannot include one.
+- Write every user-facing message with `plain-communication`: plain, concrete
+  English, with exact identifiers, negations, conditions and uncertainty kept.
+  Put a shorter version first under `**tl;dr**`, then a horizontal rule
+  (`---`), then the full message, when a message has two or more prose
+  paragraphs. Make it scannable: short plain bullets, one point each, not a
+  dense paragraph. Count paragraphs before the summary; headings, lists,
+  tables, quotes and code blocks do not count. Do not reformat to evade the
+  threshold.
+  A direct `/plain-communication` request returns only the rewrite. Respect
+  explicit requests for no summary and exact output formats that cannot include
+  one.
 - Use `working-artifacts` when saving working plans, reviews, handoffs, sketches,
   or verification evidence. This does not require creating artifacts for every task.
 

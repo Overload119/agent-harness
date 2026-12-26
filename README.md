@@ -154,11 +154,10 @@ alone never authorizes a merge. The plugin does not run Git, push or deploy.
 | `r-teach` | Teach through a visual overview in chat, rounds of about five questions with answers behind **Show answer** buttons, self-marked results, and a typed check. |
 | `r-plan` | Keep researched scope, acceptance criteria, implementation units, progress, and verification in one `PLAN.md`. |
 | `restate` | Check the intended task with `--restate` before doing work. |
-| `adhd` | Rewrite an answer with `/adhd`, or append summaries when standing instructions enable them. |
 | `unsure` | Examine whether a proposed solution addresses the right problem. |
 | `handoff` | Preserve the goal, constraints, evidence, and next action for a fresh session. |
 | `be-ambitious` | Improve a prompt's sources, methods, and verification without expanding its scope. |
-| `plain-communication` | Write clear technical explanations without losing conditions, negations, or exact identifiers. |
+| `plain-communication` | Write every message in plain technical English, put a scannable `tl;dr` first on longer messages, and rewrite an answer on request. |
 | `working-artifacts` | Keep working plans and evidence in the active project. |
 | `thread-routing` | Handle child/sibling relationships, execution settings, and notification modes. |
 | `completion-focus` | Return focus to the captured origin for `--notify`. |
@@ -378,7 +377,7 @@ agents. For example:
 
 ```sh
 npx skills add https://github.com/Overload119/agent-harness/tree/main/dist/skills \
-  --skill user-scenarios restate adhd unsure --agent claude-code codex --yes
+  --skill user-scenarios restate plain-communication unsure --agent claude-code codex --yes
 ```
 
 Use `--list` to preview, `--global` for user-level installation, or repeat the
