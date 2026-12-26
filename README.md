@@ -393,6 +393,27 @@ rules, run setup, or edit `AGENTS.md`. Copy the desired sections from
 [AGENTS.example.md](AGENTS.example.md) into the destination's always-loaded
 instructions if you want automatic summaries and reliable suffix routing.
 
+## Verification lanes
+
+Each lane proves one kind of claim. Name the claim, the lane and the evidence;
+if a lane cannot answer the claim, say so and name the one that can, rather
+than improvising something that looks like proof.
+
+| Lane | Claim it proves | Command or file | Evidence |
+| --- | --- | --- | --- |
+| Unit check | One pure function | `bun test <file>.test.ts` | the assertion |
+| Host check | The real handlers, CLI, KV and SQLite | `plugin/**/*.test.ts`, `test/plugin/` | assertions on the fake host |
+| Slot check | One app registration, mounted | `renderSlot` in `plugin/**/*.view.test.tsx` | the rendered DOM |
+| Journey | Add, list, decide and deliver, end to end | `test/e2e/<name>.test.tsx` | its transcript and pictures |
+| Page preview | A person clicks the shipped bundle | `bun run preview` | a recording |
+| Instance preview | A real `bb-server` loads the plugin | `bun run preview:bb` | a picture of one page |
+| Trial install | The candidate in your own BB | `bun run release:trial <version>` | `bb plugin list` |
+| Visual state | A changed screen, from the shipped components | `bun run visual:report` | one PNG per state |
+
+A fake host proves behaviour, not live layout; a page preview proves a click,
+not BB's own window; an instance preview without a machine and a provider has
+no thread, so it cannot show a decision card.
+
 ## Maintain and verify
 
 Edit `skills/ah-<name>/SKILL.md.liquid`, not generated copies. The export script
