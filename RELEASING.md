@@ -25,6 +25,33 @@ Before choosing the number, read `git log --oneline <newest-tag>..main`. A visib
 redesign of an existing surface is a patch unless it adds a top-level feature, and
 new maintainer tooling alone is a patch.
 
+## The SDK pin
+
+`engines.bb`, `engines.bbPluginSdk` and the `@get-bb/plugin-sdk` devDependency name
+the **oldest** BB and SDK this plugin supports. They do not follow the maintainer's
+local BB. Raising them because a newer BB is installed drops every user still on
+the older release, for a check that a second binary can answer instead.
+
+`bun run test:all` judges the pin against the `bb` on `PATH`. When the local app is
+newer than the pin, the `sdk` step is reported as SKIPPED and `--strict` fails.
+That is the signal to check the pin with a bb that matches it, not to raise the pin:
+
+```sh
+npm install --prefix /tmp/bb049 --ignore-scripts bb-app@0.49.0
+env -u BB_CLI PATH=/tmp/bb049/node_modules/.bin:$PATH bun run test:all --strict
+```
+
+`BB_CLI` must be unset: a `bb` binary that sees it re-execs to the app's own copy
+and reports the newer SDK instead.
+
+Bump the pin only when the supported floor itself moves, in the version branch and
+before the release, and say so in the Upgrade notes. The migration is mechanical but
+not free: `bb plugin types .` rewrites the pin and the shimmed package versions,
+`bun install` and `npm install --package-lock-only` follow, and
+`AH_REBUILD_SKILL_BUNDLES=1 bun run export:skills` rebuilds the Mermaid bundle whose
+stamp hashes `bun.lock`. Then fix what the new declarations report and raise the
+engines with the pin.
+
 ## The flow
 
 Substitute the version below. Run steps 1 and 2 from the main checkout; steps 4
