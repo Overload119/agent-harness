@@ -144,8 +144,6 @@ async function withDom(
     getComputedStyle: window.getComputedStyle.bind(window),
     CustomEvent: window.CustomEvent,
     NodeFilter: window.NodeFilter,
-    EventTarget: window.EventTarget,
-    Document: window.Document,
     requestAnimationFrame: window.requestAnimationFrame.bind(window),
     cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
     IS_REACT_ACT_ENVIRONMENT: true,

@@ -44,8 +44,6 @@ test('Cmd+Shift+K dialog: recent threads before typing, search with a rerank fal
     Element: window.Element,
     Node: window.Node,
     NodeFilter: window.NodeFilter,
-    EventTarget: window.EventTarget,
-    Document: window.Document,
     HTMLInputElement: window.HTMLInputElement,
     ResizeObserver: window.ResizeObserver,
     MutationObserver: window.MutationObserver,

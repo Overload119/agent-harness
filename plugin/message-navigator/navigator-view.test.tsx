@@ -22,8 +22,6 @@ test("Message navigator lists only the user's messages, filters them, and closes
     Element: window.Element,
     Node: window.Node,
     NodeFilter: window.NodeFilter,
-    EventTarget: window.EventTarget,
-    Document: window.Document,
     HTMLInputElement: window.HTMLInputElement,
     ResizeObserver: window.ResizeObserver,
     MutationObserver: window.MutationObserver,

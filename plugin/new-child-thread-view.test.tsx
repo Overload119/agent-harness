@@ -13,8 +13,6 @@ test('native composer uses parent defaults, cancellation and saved navigation pr
     Element: window.Element,
     Node: window.Node,
     NodeFilter: window.NodeFilter,
-    EventTarget: window.EventTarget,
-    Document: window.Document,
     HTMLInputElement: window.HTMLInputElement,
     MutationObserver: window.MutationObserver,
     CustomEvent: window.CustomEvent,

@@ -46,8 +46,6 @@ test('the Hierarchy view lists who reports to whom, with direct, total and worki
     getComputedStyle: window.getComputedStyle.bind(window),
     CustomEvent: window.CustomEvent,
     NodeFilter: window.NodeFilter,
-    EventTarget: window.EventTarget,
-    Document: window.Document,
     requestAnimationFrame: window.requestAnimationFrame.bind(window),
     cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
     IS_REACT_ACT_ENVIRONMENT: true,

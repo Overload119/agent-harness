@@ -10,7 +10,6 @@ import {
   useComposer,
   useRpc,
 } from '@get-bb/plugin-sdk/app';
-import { composerThreadId } from '../composer-scope';
 import { toast } from 'sonner';
 import { formatIdle, isPmTitle, threadFamilies } from '../threads-model';
 import { useAutoGrow } from '../auto-grow';
@@ -63,7 +62,7 @@ export function useDecisionsTabOpener(threadId: string | null) {
 /** Mounted in each thread's composer only to reach that thread's side panel. Renders nothing. */
 export function DecisionsTabOpener() {
   const composer = useComposer();
-  useDecisionsTabOpener(composerThreadId(composer.scope));
+  useDecisionsTabOpener(composer.scope.kind === 'new-thread' ? null : composer.scope.threadId);
   return null;
 }
 

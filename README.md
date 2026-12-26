@@ -26,8 +26,8 @@ upgrade notes, and [RELEASING.md](RELEASING.md) for the publication process.
 
 A private repository works when the machine running BB has Git access. No public
 marketplace listing is required. BB installs dependencies, builds the plugin,
-and makes its skills available to agent sessions. Requires BB >=0.52 and Plugin
-SDK >=0.6.255, the SDK that bb 0.52.0 ships.
+and makes its skills available to agent sessions. Requires BB >=0.49 and Plugin
+SDK >=0.6.132.
 
 For an existing permanent local checkout, run this from the repository root:
 

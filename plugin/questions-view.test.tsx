@@ -32,8 +32,6 @@ test('Questions keeps native chats separate, guards repeated creation, preserves
     Element: window.Element,
     Node: window.Node,
     NodeFilter: window.NodeFilter,
-    EventTarget: window.EventTarget,
-    Document: window.Document,
     HTMLInputElement: window.HTMLInputElement,
     ResizeObserver: window.ResizeObserver,
     MutationObserver: window.MutationObserver,
