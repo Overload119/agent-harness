@@ -468,6 +468,12 @@ test('the Hierarchy draws the open project alone, every thread in All, and every
     const button = (label: string) =>
       [...window.document.querySelectorAll('button')].find((item) => item.textContent === label) as unknown as
         HTMLButtonElement | undefined;
+    const tabs = () =>
+      [...window.document.querySelectorAll('[role="tab"]')].map((tab) => [
+        tab.textContent,
+        tab.getAttribute('aria-selected'),
+        tab.getAttribute('title'),
+      ]);
     const hierarchy = async () => {
       await act(async () => {});
       await act(async () => button('Hierarchy')!.click());
@@ -481,6 +487,16 @@ test('the Hierarchy draws the open project alone, every thread in All, and every
       expect(window.document.querySelector('.org-summary > span')?.textContent).toBe(
         '3 threads · 2 with reports · 0 working now',
       );
+      // The hierarchy carries the same three tabs and the same saved choice; each counts the threads it draws.
+      expect(tabs()).toEqual([
+        ['Agent Harness 3', 'true', 'Threads in Agent Harness'],
+        ['PM: Search 2', 'false', 'PM: Search and the threads below it'],
+        ['All 5', 'false', 'Every thread, in every project'],
+      ]);
+      // Changing the scope here changes the chart, so the choice is not one the reader has to go and make elsewhere.
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click());
+      expect(rows()).toEqual(['chief', 'feedpm', 'search', 'coder']);
+      expect(tabs()[2]?.[1]).toBe('true');
     } finally {
       slot.lifecycle.unmount();
     }
@@ -508,6 +524,10 @@ test('the Hierarchy draws the open project alone, every thread in All, and every
       expect(rows()).toEqual(['chief', 'feedpm', 'search']);
       expect(window.document.querySelector('.org-summary > span')?.textContent).toBe(
         '5 threads · 3 with reports · 0 working now',
+      );
+      // And the chart says so in one line, so the fallback does not read as a bug.
+      expect(window.document.querySelector('.decisions-scroll > .org-note')?.textContent).toBe(
+        'Showing every thread: this thread is outside the filter.',
       );
     } finally {
       slot.lifecycle.unmount();
@@ -2426,7 +2446,8 @@ test('the selected view comes back for every thread and the PM or All choice for
     await click('.decisions-view button', 'Hierarchy');
     slot.lifecycle.unmount();
     slot = mount('loose');
-    await shown(['Hierarchy', undefined]);
+    // The hierarchy carries the same tabs and the same choice, so the scope is still named here.
+    await shown(['Hierarchy', 'This project']);
     slot.lifecycle.unmount();
 
     slot = mount('coder', 'dec_ship');

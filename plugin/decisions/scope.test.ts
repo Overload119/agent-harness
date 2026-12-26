@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { scopedThreads, showsItem, type ScopeTarget } from './scope';
+import { outsideScope, scopedThreads, showsItem, type ScopeTarget } from './scope';
 
 const threads = [
   { id: 'chief', projectId: 'project_a' },
@@ -48,4 +48,21 @@ test('the hierarchy draws the scope it is given, and every thread instead of a c
     threads.length,
   );
   expect(scopedThreads('family', target, threads, 'feed')).toHaveLength(threads.length);
+});
+
+test('the chart knows when it fell back, so it can say so in one line', () => {
+  // Inside the scope: nothing to explain.
+  expect([outsideScope('project', target, threads, 'coder'), outsideScope('family', target, threads, 'coder')]).toEqual(
+    [false, false],
+  );
+  // The reader is in another project, in another family, or on a thread no list holds.
+  expect([
+    outsideScope('project', { ...target, projectId: 'project_c' }, threads, 'coder'),
+    outsideScope('family', target, threads, 'feed'),
+    outsideScope('family', target, threads, 'gone'),
+  ]).toEqual([true, true, true]);
+  // All holds every thread, so it never falls back and never needs the line.
+  expect(outsideScope('all', { ...target, projectId: null }, threads, 'gone')).toBe(false);
+  // A project the panel could not read is not the project of any thread, so the fallback is the PM tree's, not a lie.
+  expect(outsideScope('project', { ...target, projectId: null }, threads, 'coder')).toBe(true);
 });

@@ -15,6 +15,7 @@ import { formatIdle, isPmTitle, threadFamilies } from '../threads-model';
 import { useAutoGrow } from '../auto-grow';
 import { useNow } from '../use-now';
 import { OrgChart } from '../hierarchy/org-view';
+import { orgTree } from '../hierarchy/org-model';
 import { pruneDecisionDrafts, UNSAVED_DRAFT, useDecisionDraft } from './draft';
 import { clearDecisionsRequest, DECISIONS_OPEN_EVENT, DECISIONS_TAB, pendingDecisionsRequest } from './focus';
 import { byUrgency, decisionsContract, recommendedIndex, type ListedDecision } from './contract';
@@ -27,7 +28,7 @@ import {
   type PanelScope,
   type PanelView,
 } from './panel-selection';
-import { scopedThreads, showsItem, type ScopeTarget } from './scope';
+import { outsideScope, scopedThreads, showsItem, type ScopeTarget } from './scope';
 import { Brief, DecisionMocks } from './brief-view';
 import { ReviewCard } from './review-view';
 import { DecisionPoints, PointsView } from './points-view';
@@ -525,6 +526,12 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
   const openCounts = new Map<string, number>();
   for (const decision of decisions)
     if (isOpen(decision)) openCounts.set(decision.threadId, (openCounts.get(decision.threadId) ?? 0) + 1);
+  // The chart draws threads, not items, so under it a tab counts the threads its own scope draws: the number its
+  // chart summary gives. `chartOutside` means the scope leaves this reader out, and the chart draws every thread.
+  const chartThreads = scopedThreads(effectiveScope, scopeTarget, threads, threadId);
+  const chartCount = (scope: PanelScope) =>
+    orgTree(scopedThreads(scope, scopeTarget, threads, threadId), openCounts).threads;
+  const chartOutside = view === 'org' && outsideScope(effectiveScope, scopeTarget, threads, threadId);
   const title = (decision: ListedDecision) =>
     byId.get(decision.threadId)?.displayTitle ?? decision.threadTitle ?? 'Deleted thread';
   const pmTitle = (decision: ListedDecision) => {
@@ -652,42 +659,59 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
             Points
           </button>
         </div>
-        {(view === 'decisions' || view === 'review') && (
+        {/* The three lists and the hierarchy show the same three scopes and the same saved choice: a chart that
+            followed a choice made in another view, with no buttons to see or change it, reads as a bug. The chart
+            counts its threads. Points is not one of the scopes, so it has no tabs above it. */}
+        {view !== 'points' && (
           <div
             className="decisions-scope"
             role="tablist"
-            aria-label={reviews ? 'Which reviews to show' : 'Which decisions to show'}
+            aria-label={
+              view === 'org' ? 'Which threads to show' : reviews ? 'Which reviews to show' : 'Which decisions to show'
+            }
           >
             {/* The open thread's own project comes first: it is what the reader is working on. No project to
-                name means no such tab, and the PM tree is then what the panel shows. */}
+              name means no such tab, and the PM tree is then what the panel shows. */}
             {projectId !== null && (
               <button
                 type="button"
                 role="tab"
                 aria-selected={effectiveScope === 'project'}
-                title={`${reviews ? 'Reviews' : 'Decisions'} asked by threads in ${projectName}`}
+                title={
+                  view === 'org'
+                    ? `Threads in ${projectName}`
+                    : `${reviews ? 'Reviews' : 'Decisions'} asked by threads in ${projectName}`
+                }
                 onClick={() => setScope('project')}
               >
-                {projectName} <span>{projectOpen}</span>
+                {projectName} <span>{view === 'org' ? chartCount('project') : projectOpen}</span>
               </button>
             )}
             <button
               type="button"
               role="tab"
               aria-selected={effectiveScope === 'family'}
-              title={`${reviews ? 'Reviews' : 'Decisions'} asked by ${rootTitle} and the threads below it`}
+              title={
+                view === 'org'
+                  ? `${rootTitle} and the threads below it`
+                  : `${reviews ? 'Reviews' : 'Decisions'} asked by ${rootTitle} and the threads below it`
+              }
               onClick={() => setScope('family')}
             >
-              {rootTitle} <span>{familyOpen}</span>
+              {rootTitle} <span>{view === 'org' ? chartCount('family') : familyOpen}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={effectiveScope === 'all'}
-              title={`Open ${reviews ? 'reviews' : 'decisions'} from every thread`}
+              title={
+                view === 'org'
+                  ? 'Every thread, in every project'
+                  : `Open ${reviews ? 'reviews' : 'decisions'} from every thread`
+              }
               onClick={() => setScope('all')}
             >
-              All <span>{allOpenCount}</span>
+              All <span>{view === 'org' ? chartCount('all') : allOpenCount}</span>
             </button>
           </div>
         )}
@@ -702,11 +726,15 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
           </p>
         )}
         {view === 'org' ? (
-          <OrgChart
-            threads={scopedThreads(effectiveScope, scopeTarget, threads, threadId)}
-            currentThreadId={threadId}
-            openDecisions={openCounts}
-          />
+          <>
+            {/* Said out loud, because a chart that quietly ignores the chosen scope reads as a bug. */}
+            {chartOutside && (
+              <p className="org-note" role="status">
+                Showing every thread: this thread is outside the filter.
+              </p>
+            )}
+            <OrgChart threads={chartThreads} currentThreadId={threadId} openDecisions={openCounts} />
+          </>
         ) : view === 'points' ? (
           <PointsView projectId={byId.get(threadId)?.projectId ?? null} />
         ) : !query.data && !query.error ? (
