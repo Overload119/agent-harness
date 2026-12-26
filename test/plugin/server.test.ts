@@ -21,11 +21,13 @@ test('BB omits disabled skills and their instructions without resetting individu
     await plugin(bb);
     expect(await skills()).toEqual([...PLUGIN_SKILLS]);
     await harness.behavior.setSettings({
-      'skill-adhd': false,
+      'skill-plain-communication': false,
       'skill-thread-routing': false,
       'skill-ah-review': false,
     });
-    const remaining = PLUGIN_SKILLS.filter((name) => !['adhd', 'thread-routing', 'ah-review'].includes(name));
+    const remaining = PLUGIN_SKILLS.filter(
+      (name) => !['plain-communication', 'thread-routing', 'ah-review'].includes(name),
+    );
     expect(await skills()).toEqual(remaining);
     const child = await harness.behavior.resolveAgentConfiguration(
       makePluginAgentConfigurationContext({ thread: { parentThreadId: 'owner' } }),
@@ -36,7 +38,7 @@ test('BB omits disabled skills and their instructions without resetting individu
       makePluginAgentConfigurationContext({ origin: { kind: 'fork', pluginId: 'agent-harness' } }),
     );
     expect(fork.skills).toEqual(remaining);
-    expect(instructions()).not.toContain('adhd');
+    expect(instructions()).not.toContain('plain-communication');
     expect(instructions()).not.toContain('--child');
     expect(instructions()).toContain('--notify');
 
@@ -51,9 +53,9 @@ test('BB omits disabled skills and their instructions without resetting individu
     await harness.behavior.setSettings({ skills: true, standingInstructions: false });
     expect(await skills()).toEqual(remaining);
     expect(instructions()).toBeNull();
-    await harness.behavior.setSettings({ 'skill-adhd': true, standingInstructions: true });
-    expect(await skills()).toContain('adhd');
-    expect(instructions()).toContain('adhd');
+    await harness.behavior.setSettings({ 'skill-plain-communication': true, standingInstructions: true });
+    expect(await skills()).toContain('plain-communication');
+    expect(instructions()).toContain('plain-communication');
   } finally {
     await harness.lifecycle.dispose();
   }
@@ -66,7 +68,7 @@ test('plugin supplies standing instructions without editing files or starting wo
     const instructions = harness.registrations.instructionProvider!({ threadId: 'origin', projectId: 'project' });
     expect(instructions).toContain(STANDING_INSTRUCTIONS);
     expect(STANDING_INSTRUCTIONS.length).toBeLessThanOrEqual(4096);
-    for (const skill of ['restate', 'unsure', 'adhd', 'thread-routing', 'completion-focus']) {
+    for (const skill of ['restate', 'unsure', 'plain-communication', 'thread-routing', 'completion-focus']) {
       expect(instructions).toContain(skill);
     }
     // Loading reads thread titles for child thread instructions and changes nothing.

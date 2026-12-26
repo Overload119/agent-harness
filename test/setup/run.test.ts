@@ -179,7 +179,7 @@ test('setup installs shipped skills, writes managed metadata, creates harness di
     expect(installedSkillNames).not.toContain('plan');
     expect(installedSkillNames).not.toContain('prd');
     expect(installedSkillNames).toContain('r-plan');
-    for (const name of ['user-scenarios', 'restate', 'adhd', 'unsure', 'handoff', 'be-ambitious']) {
+    for (const name of ['user-scenarios', 'restate', 'plain-communication', 'unsure', 'handoff', 'be-ambitious']) {
       expect(installedSkillNames).toContain(name);
       const installed = await readFile(path.join(installedSkillsDir, name, 'SKILL.md'), 'utf8');
       expect(installed).toBe(await readFile(path.join(REPO_ROOT, 'dist', 'skills', name, 'SKILL.md'), 'utf8'));
@@ -377,7 +377,7 @@ Deploy workflow here.
     expect(output).toContain(harnessRoot);
     expect(await pathExists(path.join(agentsRoot, 'agent-harness-install.json'))).toBe(true);
     expect(await pathExists(path.join(agentsRoot, 'skills', 'r-plan', 'SKILL.md'))).toBe(true);
-    for (const name of ['user-scenarios', 'restate', 'adhd', 'unsure', 'handoff', 'be-ambitious']) {
+    for (const name of ['user-scenarios', 'restate', 'plain-communication', 'unsure', 'handoff', 'be-ambitious']) {
       expect(await pathExists(path.join(agentsRoot, 'skills', name, 'SKILL.md'))).toBe(true);
     }
     expect(await pathExists(path.join(harnessRoot, '.opencode', 'plugins'))).toBe(false);

@@ -6,7 +6,6 @@ import { renderTemplateFile } from '../src/setup/template';
 
 // This selection is exported separately for skills-only installation.
 export const PORTABLE_SKILLS = [
-  'adhd',
   'be-ambitious',
   'completion-focus',
   'decisions',
