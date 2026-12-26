@@ -500,12 +500,18 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
   // A deleted thread's decisions are kept and count as archived with it, the same as an archived thread's: nothing is lost.
   bb.events.on('thread.deleted', () => changed());
 
-  /** The asker's title and the PM threads above it, from the live tree. An archived thread ends the walk, as in the roster. */
+  /** The asker's title, project and the PM threads above it, from the live tree. An archived thread ends the walk, as in the roster. */
   async function family(
     threadId: string,
     cache: Map<
       string,
-      Promise<{ title: string; parentThreadId: string | null; archived: boolean; hidden: boolean } | null>
+      Promise<{
+        title: string;
+        projectId: string | null;
+        parentThreadId: string | null;
+        archived: boolean;
+        hidden: boolean;
+      } | null>
     >,
   ) {
     const load = (id: string) => {
@@ -515,6 +521,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
           bb.sdk.threads.get({ threadId: id }).then(
             (thread) => ({
               title: thread.title ?? thread.titleFallback ?? '',
+              projectId: thread.projectId ?? null,
               parentThreadId: thread.parentThreadId ?? null,
               archived: thread.archivedAt != null,
               hidden: thread.visibility === 'hidden',
@@ -537,6 +544,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     }
     return {
       threadTitle: asker?.title ?? null,
+      projectId: asker?.projectId ?? null,
       pmThreadIds: pms.map((pm) => pm.id),
       pmTitle: pms[0]?.title ?? null,
       threadArchived: !asker || asker.archived,
@@ -720,7 +728,13 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
       const goalContext = await goals.context();
       const cache = new Map<
         string,
-        Promise<{ title: string; parentThreadId: string | null; archived: boolean; hidden: boolean } | null>
+        Promise<{
+          title: string;
+          projectId: string | null;
+          parentThreadId: string | null;
+          archived: boolean;
+          hidden: boolean;
+        } | null>
       >();
       const stored = id ? [await read(id)].flatMap((decision) => (decision ? [decision] : [])) : await all();
       const loaded = new Map(stored.map((decision) => [decision.id, decision]));

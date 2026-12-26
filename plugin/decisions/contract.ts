@@ -475,6 +475,11 @@ export type Decision = z.infer<typeof decisionSchema>;
 const listedSchema = decisionSchema.extend({
   /** Null when the asking thread no longer exists. */
   threadTitle: z.string().nullable(),
+  /**
+   * The project the asking thread belongs to, read from the thread on every call and never stored, so it
+   * follows the thread when it moves. Null only when the thread itself is gone.
+   */
+  projectId: z.string().nullable(),
   /** PM threads above the asker, nearest first; the asker itself when it is a PM. Empty outside every PM family. */
   pmThreadIds: z.array(z.string()),
   pmTitle: z.string().nullable(),

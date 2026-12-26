@@ -15,6 +15,7 @@ import { formatIdle, isPmTitle, threadFamilies } from '../threads-model';
 import { useAutoGrow } from '../auto-grow';
 import { useNow } from '../use-now';
 import { OrgChart } from '../hierarchy/org-view';
+import { orgTree } from '../hierarchy/org-model';
 import { pruneDecisionDrafts, UNSAVED_DRAFT, useDecisionDraft } from './draft';
 import { clearDecisionsRequest, DECISIONS_OPEN_EVENT, DECISIONS_TAB, pendingDecisionsRequest } from './focus';
 import { byUrgency, decisionsContract, recommendedIndex, type ListedDecision } from './contract';
@@ -27,6 +28,7 @@ import {
   type PanelScope,
   type PanelView,
 } from './panel-selection';
+import { outsideScope, scopedThreads, showsItem, type ScopeTarget } from './scope';
 import { Brief, DecisionMocks } from './brief-view';
 import { ReviewCard } from './review-view';
 import { DecisionPoints, PointsView } from './points-view';
@@ -370,7 +372,7 @@ function DecisionCard({
 }
 
 export function DecisionsPanel({ threadId }: { threadId: string }) {
-  const { threads } = useSidebarThreads();
+  const { threads, projects } = useSidebarThreads();
   const navigate = useBbNavigate();
   const query = useDecisions();
   // The list holds every open item, so a saved draft whose item is not in it belongs to an item that was answered or withdrawn elsewhere.
@@ -424,6 +426,18 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
       ? [...(query.data ?? []), fetched]
       : (query.data ?? []);
   const inFamily = (decision: ListedDecision) => familyIds.has(decision.threadId);
+  // The open thread's project, from the sidebar's live list; a thread the list leaves out (an archived one,
+  // say) still names it on the items it asked, so those are read next.
+  const projectId =
+    byId.get(threadId)?.projectId ?? decisions.find((decision) => decision.threadId === threadId)?.projectId ?? null;
+  const projectName = projects.find((project) => project.id === projectId)?.name ?? 'This project';
+  const inProject = (decision: ListedDecision) => projectId !== null && decision.projectId === projectId;
+  // With no project to measure against, the project scope means the PM tree: the panel then opens on what it
+  // always opened on, instead of on an empty list nobody can explain.
+  const effectiveScope: PanelScope = scope === 'project' && projectId === null ? 'family' : scope;
+  const scopeTarget: ScopeTarget = { projectId, familyIds };
+  const withinScope = (decision: ListedDecision) =>
+    showsItem(effectiveScope, scopeTarget, decision.threadId, decision.projectId);
   const focusedDecision = focusedId ? decisions.find((decision) => decision.id === focusedId) : undefined;
   const detailDecision = detail
     ? decisions.find((decision) => decision.id === detail.id && isOpen(decision))
@@ -436,11 +450,12 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
     setFocusedId(target.target.decisionId);
     target.clear();
   }, [target?.sequence]);
-  // A focused decision from another family is only visible in "All". A focused product review is in its own list.
+  // A focused decision the current scope does not show is only visible in "All": one from another project in the
+  // project scope, as one from another family is in the PM tree. A focused product review is in its own list.
   // A decided one is in the log, which opens and shows enough rows to reach it.
   useEffect(() => {
     if (!focusedDecision) return;
-    if (!inFamily(focusedDecision)) setScope('all');
+    if (!showsItem(effectiveScope, scopeTarget, focusedDecision.threadId, focusedDecision.projectId)) setScope('all');
     setView(focusedDecision.review ? 'review' : 'decisions');
     // Only when the focus lands on an item that is already decided. One answered while focused does not open the log.
     if (focusedDecision.status === 'decided') {
@@ -489,7 +504,7 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
   // Product reviews and decisions are separate lists; the Hierarchy view counts both.
   const reviews = view === 'review';
   const ofKind = decisions.filter((decision) => (decision.review !== null) === reviews);
-  const scoped = scope === 'all' ? ofKind : ofKind.filter(inFamily);
+  const scoped = ofKind.filter(withinScope);
   const open = scoped.filter(isOpen).sort(byUrgency);
   // Open items whose asking thread is archived: kept, findable in "All", and counted nowhere.
   const archived = ofKind
@@ -497,13 +512,26 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
     .sort((a, b) => a.createdAt - b.createdAt);
   const decided = scoped.filter((decision) => decision.status === 'decided');
   const allOpenCount = ofKind.filter(isOpen).length;
-  const elsewhere = allOpenCount - ofKind.filter((decision) => isOpen(decision) && inFamily(decision)).length;
+  // Each tab's own count of open items, so a scope never shows a number its list does not hold.
+  const openShown = (show: (decision: ListedDecision) => boolean) =>
+    ofKind.filter((decision) => isOpen(decision) && show(decision)).length;
+  const familyOpen = openShown(inFamily);
+  const projectOpen = openShown(inProject);
+  const scopedOpen = effectiveScope === 'all' ? allOpenCount : effectiveScope === 'family' ? familyOpen : projectOpen;
+  // What the current scope leaves out, offered as a way to see it.
+  const outside = allOpenCount - scopedOpen;
   const openOf = (review: boolean) =>
     decisions.filter((decision) => isOpen(decision) && (decision.review !== null) === review).length;
   const rootTitle = byId.get(rootId)?.displayTitle ?? 'This thread';
   const openCounts = new Map<string, number>();
   for (const decision of decisions)
     if (isOpen(decision)) openCounts.set(decision.threadId, (openCounts.get(decision.threadId) ?? 0) + 1);
+  // The chart draws threads, not items, so under it a tab counts the threads its own scope draws: the number its
+  // chart summary gives. `chartOutside` means the scope leaves this reader out, and the chart draws every thread.
+  const chartThreads = scopedThreads(effectiveScope, scopeTarget, threads, threadId);
+  const chartCount = (scope: PanelScope) =>
+    orgTree(scopedThreads(scope, scopeTarget, threads, threadId), openCounts).threads;
+  const chartOutside = view === 'org' && outsideScope(effectiveScope, scopeTarget, threads, threadId);
   const title = (decision: ListedDecision) =>
     byId.get(decision.threadId)?.displayTitle ?? decision.threadTitle ?? 'Deleted thread';
   const pmTitle = (decision: ListedDecision) => {
@@ -537,7 +565,7 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
         decision={{ ...decision, review: decision.review }}
         askerTitle={title(decision)}
         projectId={byId.get(decision.threadId)?.projectId ?? null}
-        pmTitle={scope === 'all' || rootId !== decision.pmThreadIds[0] ? pmTitle(decision) : null}
+        pmTitle={effectiveScope === 'all' || rootId !== decision.pmThreadIds[0] ? pmTitle(decision) : null}
         canSend={canSend(decision)}
         focused={!onPage && decision.id === focusedId}
         now={now}
@@ -551,7 +579,7 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
         key={decision.id}
         decision={decision}
         askerTitle={title(decision)}
-        pmTitle={onPage || scope === 'all' || rootId !== decision.pmThreadIds[0] ? pmTitle(decision) : null}
+        pmTitle={onPage || effectiveScope === 'all' || rootId !== decision.pmThreadIds[0] ? pmTitle(decision) : null}
         canSend={canSend(decision)}
         focused={!onPage && decision.id === focusedId}
         now={now}
@@ -631,29 +659,59 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
             Points
           </button>
         </div>
-        {(view === 'decisions' || view === 'review') && (
+        {/* The three lists and the hierarchy show the same three scopes and the same saved choice: a chart that
+            followed a choice made in another view, with no buttons to see or change it, reads as a bug. The chart
+            counts its threads. Points is not one of the scopes, so it has no tabs above it. */}
+        {view !== 'points' && (
           <div
             className="decisions-scope"
             role="tablist"
-            aria-label={reviews ? 'Which reviews to show' : 'Which decisions to show'}
+            aria-label={
+              view === 'org' ? 'Which threads to show' : reviews ? 'Which reviews to show' : 'Which decisions to show'
+            }
           >
+            {/* The open thread's own project comes first: it is what the reader is working on. No project to
+              name means no such tab, and the PM tree is then what the panel shows. */}
+            {projectId !== null && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveScope === 'project'}
+                title={
+                  view === 'org'
+                    ? `Threads in ${projectName}`
+                    : `${reviews ? 'Reviews' : 'Decisions'} asked by threads in ${projectName}`
+                }
+                onClick={() => setScope('project')}
+              >
+                {projectName} <span>{view === 'org' ? chartCount('project') : projectOpen}</span>
+              </button>
+            )}
             <button
               type="button"
               role="tab"
-              aria-selected={scope === 'family'}
-              title={`${reviews ? 'Reviews' : 'Decisions'} asked by ${rootTitle} and the threads below it`}
+              aria-selected={effectiveScope === 'family'}
+              title={
+                view === 'org'
+                  ? `${rootTitle} and the threads below it`
+                  : `${reviews ? 'Reviews' : 'Decisions'} asked by ${rootTitle} and the threads below it`
+              }
               onClick={() => setScope('family')}
             >
-              {rootTitle} <span>{allOpenCount - elsewhere}</span>
+              {rootTitle} <span>{view === 'org' ? chartCount('family') : familyOpen}</span>
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={scope === 'all'}
-              title={`Open ${reviews ? 'reviews' : 'decisions'} from every thread`}
+              aria-selected={effectiveScope === 'all'}
+              title={
+                view === 'org'
+                  ? 'Every thread, in every project'
+                  : `Open ${reviews ? 'reviews' : 'decisions'} from every thread`
+              }
               onClick={() => setScope('all')}
             >
-              All <span>{allOpenCount}</span>
+              All <span>{view === 'org' ? chartCount('all') : allOpenCount}</span>
             </button>
           </div>
         )}
@@ -668,7 +726,15 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
           </p>
         )}
         {view === 'org' ? (
-          <OrgChart threads={threads} currentThreadId={threadId} openDecisions={openCounts} />
+          <>
+            {/* Said out loud, because a chart that quietly ignores the chosen scope reads as a bug. */}
+            {chartOutside && (
+              <p className="org-note" role="status">
+                Showing every thread: this thread is outside the filter.
+              </p>
+            )}
+            <OrgChart threads={chartThreads} currentThreadId={threadId} openDecisions={openCounts} />
+          </>
         ) : view === 'points' ? (
           <PointsView projectId={byId.get(threadId)?.projectId ?? null} />
         ) : !query.data && !query.error ? (
@@ -679,11 +745,11 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
           <>
             {open.length === 0 && (
               <p className="decisions-empty">
-                {scope === 'family' && elsewhere > 0 ? (
+                {effectiveScope !== 'all' && outside > 0 ? (
                   <>
                     No open {reviews ? 'reviews' : 'decisions'} here.{' '}
                     <button type="button" className="decisions-link" onClick={() => setScope('all')}>
-                      Show all ({elsewhere}) →
+                      Show all ({outside}) →
                     </button>
                   </>
                 ) : reviews ? (
@@ -745,7 +811,7 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
               </div>
             )}
             {/* Kept so one can still be found; read-only, and in no count. Restoring the thread makes its items open again. */}
-            {scope === 'all' && archived.length > 0 && (
+            {effectiveScope === 'all' && archived.length > 0 && (
               <div className="decisions-decided decisions-archived">
                 <button
                   type="button"
