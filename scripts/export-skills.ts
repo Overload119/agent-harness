@@ -18,6 +18,7 @@ export const PORTABLE_SKILLS = [
   'restate',
   'side-chats',
   'sync-harness',
+  'taste',
   'thread-routing',
   'unsure',
   'user-scenarios',
