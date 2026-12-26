@@ -1250,3 +1250,128 @@
   margin-top: 2px;
   color: #16a34a;
 }
+
+/* The points an item is worth, in its meta row: one short fact, so the user sees what their attention buys. */
+.decision-points {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The Points view: the figures, then a year of days in the GitHub shape. The cells share the width, so all 53
+   weeks are visible in a narrow panel instead of a sideways scroll. */
+.points-view {
+  display: grid;
+  gap: 14px;
+  padding: 2px 0;
+}
+.points-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.points-figures figure {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card, var(--background));
+}
+.points-figures strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.points-figures span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.points-card {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card, var(--background));
+}
+.points-head {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.points-calendar {
+  display: grid;
+  gap: 4px;
+}
+.points-months,
+.points-weeks {
+  display: flex;
+  gap: 2px;
+}
+.points-months span {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.points-week {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.points-cell {
+  display: block;
+  width: 100%;
+  min-height: 3px;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--foreground) 9%, transparent);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+}
+.points-cell[data-level='1'] {
+  background: color-mix(in srgb, #16a34a 30%, transparent);
+}
+.points-cell[data-level='2'] {
+  background: color-mix(in srgb, #16a34a 52%, transparent);
+}
+.points-cell[data-level='3'] {
+  background: color-mix(in srgb, #16a34a 76%, transparent);
+}
+.points-cell[data-level='4'] {
+  background: #16a34a;
+}
+.points-cell[data-today] {
+  outline-color: var(--primary);
+  outline-offset: 1px;
+}
+.points-legend {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.points-legend .points-cell {
+  width: 9px;
+  height: 9px;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.points-empty {
+  margin: 0;
+  padding: 18px 4px;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}

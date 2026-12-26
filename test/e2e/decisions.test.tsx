@@ -8,6 +8,7 @@ import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/tes
 import { DecisionBriefing } from '../../plugin/decisions/card-blocks';
 import { decisionsContract, type Decision, type ListedDecision } from '../../plugin/decisions/contract';
 import { decisionHandlers } from '../../plugin/decisions/decisions';
+import { localDay, POINTS_PREFIX } from '../../plugin/decisions/points';
 
 /**
  * The whole decision journey on a fresh, empty BB, as one end-to-end test.
@@ -219,18 +220,47 @@ ${css}</style></head><body><main><div class="decisions-panel"><div class="decisi
       `\n## 4. The user answers it\n\ndecideDecision → ${decided.status}, answer "${decided.answer}". The asking thread got, mode ${sent[0]!.mode}:\n\n${sent[0]!.text.split('\n').slice(0, 6).join('\n')}\n…`,
     );
 
-    // 5. The CLI prints it back, decided, and it leaves the open list.
+    // 5. The answer added the item's points to the day it was answered, once, with the asking thread's project.
+    const today = localDay(Date.now());
+    const ledgerKeys = await bb.storage.kv.list(POINTS_PREFIX);
+    expect(ledgerKeys).toEqual([`${POINTS_PREFIX}${today}:${decision.id}`]);
+    const entry = await bb.storage.kv.get(ledgerKeys[0]!);
+    expect(entry).toMatchObject({
+      decisionId: decision.id,
+      day: today,
+      projectId: 'project-1',
+      points: decision.points,
+      kind: 'decision',
+    });
+    const points = (await call('points', { from: today, to: today })) as {
+      days: { day: string; points: number; decisions: { id: string }[] }[];
+      totals: { points: number; decisions: number };
+      oldestDay: string | null;
+    };
+    expect(points.days.map((day) => [day.day, day.points, day.decisions.length])).toEqual([
+      [today, decision.points, 1],
+    ]);
+    expect(points.totals).toEqual({ points: decision.points, decisions: 1 });
+    say(
+      `\n## 5. The points it earned\n\nledger → one entry for ${decision.id}: ${decision.points} points on ${today}, project project-1. The points RPC returns one day worth ${points.days[0]!.points}.`,
+    );
+
+    // 6. The CLI prints it back, decided, and it leaves the open list.
     const show = await cli(['show', decision.id]);
     expect(show.exitCode).toBe(0);
     expect(show.stdout).toContain('decided');
     expect(show.stdout).toContain('Merge it locally');
     expect(await call('decisions', { threadId: 'worker' })).toEqual([]);
-    say(`\n## 5. Read back\n\ndecisions show → decided; the open list is empty again.`);
+    say(`\n## 6. Read back\n\ndecisions show → decided; the open list is empty again.`);
 
     await Bun.write(path.join(dir, 'transcript.md'), `${log.join('\n')}\n`);
     await Bun.write(
       path.join(dir, 'decision.json'),
-      JSON.stringify({ added: decision, listedAsCard: card, decided, answerMessage: sent[0]!.text }, null, 2) + '\n',
+      JSON.stringify(
+        { added: decision, listedAsCard: card, decided, ledger: entry, points, answerMessage: sent[0]!.text },
+        null,
+        2,
+      ) + '\n',
     );
     // One run at a time: the newest transcript, so the folder does not grow with every test run.
     for (const old of (await readdir(outputRoot)).filter((name) => name !== stamp))

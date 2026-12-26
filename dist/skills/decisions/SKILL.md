@@ -124,6 +124,24 @@ bb agent-harness decisions card dec_1a2b3c4d --summary 'One local merge of the e
 
 A block passed here replaces the block of its kind and leaves the others as they were, so a later call can add the changes to a card that already has its summary. It takes the same guard and limits as `add`, refuses a decided item, and sends nothing to anybody.
 
+## Points: how big a call this is
+
+Every item carries a points value from 0 to 1000: how much of the user's attention it asks for. The card shows it in its meta row, so the user sees what the answer will cost before reading. When the user answers, that many points go onto the day they answered it, and the **Points** view in the panel draws the days.
+
+You do not have to set it. Left out, the server suggests one from what the record already holds, so two identical items always get the same number: a plain decision starts at 50 and a product review at 250; a brief adds 50, mock tabs add 50, three or more options add 25, linked earlier decisions add 25, and blocking adds 100. Pass `--points` when you know the call better than that.
+
+The scale, for how much attention the user spends:
+
+| Points | The call |
+|---|---|
+| 5–25 | acknowledgment: a yes to something already agreed |
+| 40–100 | normal judgement: one fact the user already has |
+| 120–250 | needs context: the user reads a paragraph or a short brief |
+| 300–600 | product call: a tradeoff, a screen to try, or work that changes what people see |
+| 700–1000 | high stakes: money, other people's data, or work that is hard to undo |
+
+The value is the user's attention, not the size of the work: a one-line change to who gets paid is a big call, and a large refactor nobody can see is a small one.
+
 ## Attach a brief to a harder decision
 
 
@@ -417,6 +435,7 @@ bb agent-harness decisions add --question 'Ship the new ranking to everyone, or 
   --option 'A/B test first :: about 100 lines in 1 PR, then a wait of one day for data' \
   --recommend 'A/B test first: the offline gain is small' \
   --context 'Offline eval shows +4% on the ranking metric.' \
+  --points 150 \
   --blocking
 
 # List open decisions across every PM family: blocking first, then by goal, then oldest.
@@ -440,7 +459,7 @@ bb agent-harness decisions withdraw dec_1a2b3c4d
 bb agent-harness decisions link dec_1a2b3c4d --earlier dec_7c1e5a92
 ```
 
-Limits: question 500 characters (14 words on a plain decision, a longer one is noted, not refused), context 2000, summary 2 sentences and 45 words, `--merges` 6 lines of 100 characters, `--affects` and `--if-nothing` 160 characters each, recommendation 500, brief 20,000 with at most 6 pages, at most 6 options, at most 8 checks of 40 characters, at most 6 mock tabs. An answer has no length limit of its own; the decision with its answer must fit BB's 256 KiB record, and a longer answer is refused whole, never cut. `bb agent-harness decisions list` prints the first 1,000 characters of a longer answer and its length; `bb agent-harness decisions show <id>` prints all of it. An option is `label :: detail`; the label is at most 80 characters and the detail, which is optional, at most 300. Quote the values with single quotes so the shell does not expand them.
+Limits: question 500 characters (14 words on a plain decision, a longer one is noted, not refused), context 2000, summary 2 sentences and 45 words, `--merges` 6 lines of 100 characters, `--affects` and `--if-nothing` 160 characters each, recommendation 500, brief 20,000 with at most 6 pages, at most 6 options, at most 8 checks of 40 characters, at most 6 mock tabs, points 0 to 1000. An answer has no length limit of its own; the decision with its answer must fit BB's 256 KiB record, and a longer answer is refused whole, never cut. `bb agent-harness decisions list` prints the first 1,000 characters of a longer answer and its length; `bb agent-harness decisions show <id>` prints all of it. An option is `label :: detail`; the label is at most 80 characters and the detail, which is optional, at most 300. Quote the values with single quotes so the shell does not expand them.
 
 Write the question so it stands alone: the user reads it in a list row without the thread's context. Name a pull request or a change by its number or link, not as "the limit-change PR". Put the tradeoff in each option's detail, and give a recommendation with its reason. When an option means code work, its detail gives the size: lines changed (tens, hundreds, thousands), pull requests, and review steps for the user. Do not write how long an agent would take. Use `--blocking` only when work is stopped until the user decides.
 

@@ -4,11 +4,12 @@ The **Decisions** tab in a thread's right panel lists the choices and the finish
 
 ## Views
 
-The tab has three views. The choice is kept per window.
+The tab has four views. The choice is kept per window.
 
 - **Decisions.** Open decisions of the current thread's PM family, or **All**. A PM family is the nearest thread above the asker titled `PM: …`, `PM Lead: …` or `Chief of Staff: …` (see `../threads-model.ts`). Each card shows the question, options with details, the recommendation, an optional brief, optional mock tabs, earlier answers as chips, and a goal pill. The answer box keeps unsent text per decision in local storage until the item is sent, dismissed, or closed. Cmd+Enter sends the focused card. **More context** asks the asking thread for a brief. **Discuss in a side chat** opens a fork of the asking thread under the card. Decided items stay in a collapsed **Decided** log; items whose asking thread is archived are listed read-only at the bottom of **All** and are not counted.
 - **Product Review.** Finished UI work to try: what changed, why, what is asked, the link, where it lives, numbered steps, and the proof (screenshots, one or two recordings played side by side with step markers, and links). The default answers are **Looks good** and **Needs changes** with feedback and pasted screenshots. A verified local candidate can also offer **Looks good, merge**. **Dismiss** withdraws the review; its notice offers **Undo** for ten seconds, and the server keeps the item for 10 minutes.
 - **Hierarchy.** Who reports to whom, from the thread tree, with direct, total and working counts and the open decisions at and below each thread. Below it, a graph of the last 7 days of messages between you (the **You** node), threads and scripts.
+- **Points.** What the user's attention earned each day: a GitHub-style grid of 53 weeks by 7 days, shaded by the day's points against the busiest day drawn, with a tooltip per day. **Today**, **this week**, the **day streak** and the all-time total sit above it, and the grid keeps the open thread's project unless `PointsView` is given no project.
 
 Decision IDs (`dec_` and eight hex characters) in chat messages become links that open the tab on that item; `links.ts` finds them and `links-view.tsx` draws them with the CSS Custom Highlight API, so the transcript DOM is never changed.
 
@@ -19,6 +20,7 @@ Open items sort blocking first, then items whose goal is a main goal, then a low
 ## Storage
 
 - Each decision is one KV record, `decision:<id>`, at most 256 KiB with its answer.
+- Points are a store of their own, `decision-points:<day>:<decisionId>`, one entry per answered item with its local day, the asking thread's project, the points and the kind. It is not derived from the decisions: the log keeps only the newest 200 decided records, so a calendar built from them would lose months. It keeps 400 days, and each write drops what is older. Only open items can be withdrawn, so no entry is ever taken back.
 - Brief pages and mock tabs are copied from the author's thread storage into the plugin's SQLite table `decision_pages` when the command runs, so they still show when that thread's machine is offline. A page is at most 1,000,000 bytes, the same limit as other harness pages.
 - Proof screenshots and recordings are read from the machine of the thread that checked them and stored in the SQLite table `proof_files`. They are served at `/api/v1/plugins/agent-harness/http/proof?file=<id>`.
 - A dismissed review is held for 10 minutes for **Undo**, then deleted with its pages and proof.

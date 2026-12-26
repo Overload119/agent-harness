@@ -4,6 +4,7 @@ import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/tes
 import type { Decision, ListedDecision } from './contract';
 import { decisionsContract, proofFileUrl } from './contract';
 import { DECISION_RECORD_MAX_BYTES, decisionHandlers, planNumber, UNDO_MS, videoType } from './decisions';
+import { localDay } from './points';
 
 // Chief of Staff → PM: Search → worker; "loose" has no PM above it.
 const TREE: Record<string, { title: string; parentThreadId: string | null; archivedAt?: number }> = {
@@ -2134,6 +2135,110 @@ test('decisions card fills the blocks in on an item recorded before they existed
     // A decided item's card is a log entry and cannot change.
     await run(['decide', added.id, '--answer', 'Merge it']);
     expect((await run(['card', added.id, '--summary', 'Later.'])).stderr).toContain('already decided');
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});
+
+test('an item carries the points it is worth, and answering it adds them to its own day exactly once', async () => {
+  const { bb, harness, images } = host();
+  const today = localDay(Date.now());
+  const ledgerKeys = () => bb.storage.kv.list('decision-points:');
+  try {
+    plugin(bb);
+    const call = harness.behavior.callRpc as (method: string, input: unknown) => Promise<unknown>;
+    const run = (argv: string[]) => harness.behavior.runCli(['decisions', ...argv], { threadId: 'worker' });
+    // A plain decision is worth 50; an agent that knows the size sets the value, and the list prints it.
+    const plain = JSON.parse((await run(['add', '--question', 'Rename the repo?', '--json'])).stdout) as Decision;
+    expect(plain.points).toBe(50);
+    const sized = JSON.parse(
+      (await run(['add', '--question', 'Ship the ranking to everyone?', '--points', '120', '--json'])).stdout,
+    ) as Decision;
+    expect(sized.points).toBe(120);
+    expect((await run(['list'])).stdout).toContain('worth 120 points');
+    // The scale is 0 to 1000, in the command and in the contract behind it.
+    expect((await run(['add', '--question', 'Too big?', '--points', '1001'])).exitCode).not.toBe(0);
+    await expect(call('addDecision', { threadId: 'worker', question: 'Too big?', points: -1 })).rejects.toThrow();
+
+    // The suggestion reads what the record already holds: 50 + 50 brief + 25 for three options + 100 blocking.
+    const heavy = (await call('addDecision', {
+      threadId: 'pm',
+      question: 'Which index do we keep?',
+      brief: '## The two indexes',
+      options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }],
+      blocking: true,
+    })) as Decision;
+    expect(heavy.points).toBe(225);
+
+    // A product review starts at 250 instead of 50, and takes no options.
+    images.set('/tmp/points-proof.png', {
+      bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(64).fill(7)]),
+      modifiedAtMs: Date.now() - 60_000,
+    });
+    const review = (await call('addDecision', {
+      threadId: 'worker',
+      question: 'Related accounts panel',
+      review: {
+        url: 'https://staging.example.com/customers/123',
+        where: 'staging, signed in as the test admin',
+        steps: ['Open a customer profile and click Related accounts; the panel lists three accounts.'],
+        change: 'Each customer profile now shows a related accounts panel beside the accounts list.',
+        why: 'Support could not see which other accounts belong to the same customer, so they opened each one.',
+        ask: 'Judge whether the panel names the right accounts. Looks good closes the review; Needs changes sends notes.',
+        proof: { screenshots: ['/tmp/points-proof.png'], threadId: 'worker' },
+      },
+    })) as Decision;
+    expect(review.points).toBe(250);
+
+    // Answering adds the value to the day, with the asking thread's project. Nothing is in the ledger before that.
+    expect(await ledgerKeys()).toEqual([]);
+    const decided = (await call('decideDecision', {
+      id: plain.id,
+      answer: 'Not now',
+      decidedBy: 'user',
+    })) as Decision;
+    expect(decided).toMatchObject({ status: 'decided', delivered: true });
+    const keys = await ledgerKeys();
+    expect(keys).toEqual([`decision-points:${today}:${plain.id}`]);
+    expect(await bb.storage.kv.get(keys[0]!)).toMatchObject({
+      decisionId: plain.id,
+      day: today,
+      projectId: 'project-1',
+      points: 50,
+      kind: 'decision',
+    });
+    // A retry with the same answer is not a second award.
+    await call('decideDecision', { id: plain.id, answer: 'Not now', decidedBy: 'user' });
+    expect(await ledgerKeys()).toHaveLength(1);
+    // An answer recorded without sending counts the same, and a review keeps its own kind.
+    await call('decideDecision', { id: review.id, answer: 'Looks good', decidedBy: 'user', notify: false });
+    expect((await ledgerKeys()).sort()).toEqual(
+      [`decision-points:${today}:${plain.id}`, `decision-points:${today}:${review.id}`].sort(),
+    );
+    const points = (await call('points', { from: today, to: today })) as {
+      days: { day: string; points: number; projects: string[]; decisions: { id: string; kind: string }[] }[];
+      totals: { points: number; decisions: number };
+      oldestDay: string | null;
+    };
+    expect(points.days).toHaveLength(1);
+    expect(points.days[0]).toMatchObject({ day: today, points: 300, projects: ['project-1'] });
+    expect(points.days[0]!.decisions.map((item) => `${item.id} ${item.kind}`).sort()).toEqual(
+      [`${plain.id} decision`, `${review.id} review`].sort(),
+    );
+    expect(points.totals).toEqual({ points: 300, decisions: 2 });
+    expect(points.oldestDay).toBe(today);
+    // One project's days are its own; the open items above have not been answered, so they earn nothing yet.
+    expect((await call('points', { from: today, to: today, projectId: 'other' })).totals).toEqual({
+      points: 0,
+      decisions: 0,
+    });
+
+    // A record saved before points existed reads as the value its own record suggests, never as 0.
+    const legacy = structuredClone(sized) as unknown as Record<string, unknown>;
+    delete legacy.points;
+    const legacyId = 'dec_0abcdef0';
+    await bb.storage.kv.set(`decision:${legacyId}`, { ...legacy, id: legacyId, blocking: true });
+    expect(((await call('decisions', { id: legacyId })) as Decision[])[0]!.points).toBe(150);
   } finally {
     await harness.lifecycle.dispose();
   }

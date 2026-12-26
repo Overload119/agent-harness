@@ -29,6 +29,8 @@ import {
 } from './panel-selection';
 import { Brief, DecisionMocks } from './brief-view';
 import { ReviewCard } from './review-view';
+import { DecisionPoints, PointsView } from './points-view';
+import { earnedToday, pointsToast } from './points';
 import { CopyDecisionId } from './copy';
 import { DecisionSignals } from './signals';
 
@@ -114,6 +116,7 @@ function DecisionCard({
   const decide = useRpcMutation({ contract: decisionsContract, method: 'decideDecision' });
   const withdraw = useRpcMutation({ contract: decisionsContract, method: 'withdrawDecision' });
   const moreContext = useRpcMutation({ contract: decisionsContract, method: 'requestDecisionContext' });
+  const rpc = useRpc<typeof decisionsContract>();
   // The unsent text and picked option are also kept in the browser, so a reload or a switch to another thread or view does not lose them.
   const draft = useDecisionDraft(decision.id);
   const [choice, setChoice] = useState<number | null>(() => {
@@ -146,11 +149,13 @@ function DecisionCard({
     try {
       const result = await decide.mutate({ id: decision.id, answer, decidedBy: 'user', notify: canSend });
       draft.clear();
-      toast.success(
-        result.delivered
+      const today = await earnedToday((day) => rpc.call('points', { from: day, to: day }));
+      toast.success(pointsToast(result.points, today), {
+        description: result.delivered
           ? `Answer sent to ${askerTitle}`
           : 'Answer recorded. The asking thread is closed, so nothing was sent.',
-      );
+        position: 'bottom-right',
+      });
     } catch (cause) {
       // The draft stays in the box. The reason is shown once, in the card under the box: a toast would go away, and it covered Dismiss.
       setSendError(`Could not send the answer. ${errorText(cause)}`);
@@ -216,6 +221,7 @@ function DecisionCard({
         </button>
         {pmTitle && pmTitle !== askerTitle && <span>{pmTitle}</span>}
         <span title={`Asked ${dateFormat.format(decision.createdAt)}`}>{formatIdle(now - decision.createdAt)}</span>
+        <DecisionPoints points={decision.points} />
       </header>
       <DecisionSignals decision={decision} now={now} onOpenDecision={onOpenDecision} />
       <DecisionBriefing decision={decision} />
@@ -616,6 +622,14 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
           >
             Hierarchy
           </button>
+          <button
+            type="button"
+            aria-pressed={view === 'points'}
+            title="What your attention earned each day, and how many items you answered"
+            onClick={() => setView('points')}
+          >
+            Points
+          </button>
         </div>
         {(view === 'decisions' || view === 'review') && (
           <div
@@ -655,6 +669,8 @@ export function DecisionsPanel({ threadId }: { threadId: string }) {
         )}
         {view === 'org' ? (
           <OrgChart threads={threads} currentThreadId={threadId} openDecisions={openCounts} />
+        ) : view === 'points' ? (
+          <PointsView projectId={byId.get(threadId)?.projectId ?? null} />
         ) : !query.data && !query.error ? (
           <p className="decisions-empty" role="status">
             Loading decisions…

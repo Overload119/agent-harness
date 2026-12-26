@@ -368,6 +368,45 @@ export function recommendedIndex(options: { label: string }[], recommendation: s
     return !!label && said.startsWith(label);
   });
 }
+/** The biggest call an item can be worth. */
+export const POINTS_MAX = 1000;
+/** A local calendar date, `YYYY-MM-DD`, as the Points view and its ledger hold it. */
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a local date such as 2026-12-25');
+/** One entry of the points ledger, exactly as stored: its own record, not a view of the decisions. */
+export const pointsEntrySchema = z
+  .object({
+    decisionId: z.string(),
+    /** The local calendar date of the decision, not the UTC date. */
+    day,
+    /** The asking thread's project at the moment it was answered; null when it could not be read. */
+    projectId: z.string().nullable(),
+    points: z.number().int().min(0).max(POINTS_MAX),
+    kind: z.enum(['decision', 'review']),
+    decidedAt: z.number(),
+  })
+  .strict();
+export type PointsEntry = z.infer<typeof pointsEntrySchema>;
+/** One day of the Points view: what was decided that day and what it earned. */
+export const pointsDaySchema = z
+  .object({
+    day,
+    points: z.number().int().min(0),
+    /** The distinct projects the day's entries came from. */
+    projects: z.array(z.string()),
+    decisions: z.array(
+      z
+        .object({
+          id: z.string(),
+          points: z.number().int().min(0),
+          kind: z.enum(['decision', 'review']),
+          projectId: z.string().nullable(),
+          decidedAt: z.number(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type PointsDay = z.infer<typeof pointsDaySchema>;
 /**
  * One choice that only the user can make. It belongs to the thread that asked
  * (`threadId`); its PM family is read from the live thread tree, never stored,
@@ -387,6 +426,11 @@ export const decisionSchema = z.object({
   blocks: z.array(storedBlockSchema).max(CARD_BLOCKS_MAX).default([]),
   /** Work is stopped until the user decides. Sorted first. */
   blocking: z.boolean(),
+  /**
+   * How big a call this item is, 0–1000: what the user's attention is worth here. The card shows it, and answering
+   * the item adds it to that day in the Points view. A record saved before points existed reads as 50.
+   */
+  points: z.number().int().min(0).max(POINTS_MAX).default(50).catch(50),
   status: z.enum(['open', 'decided']),
   answer: z.string().nullable(),
   mergeApproval: mergeOffer.optional(),
@@ -550,6 +594,8 @@ export const decisionsContract = {
         options: z.array(optionSchema).max(6).optional(),
         recommendation: text(500).nullish(),
         blocking: z.boolean().optional(),
+        /** How big a call this is, 0–1000. Omitted, the server suggests one from the record (see `suggestPoints`). */
+        points: z.number().int().min(0).max(POINTS_MAX).optional(),
         brief: text(BRIEF_MAX).nullish(),
         /**
          * The card's blocks. Omitted, the card draws the question and the context as it did before. The command writes
@@ -694,6 +740,28 @@ export const decisionsContract = {
   },
   /** The user cannot decide yet: ask the asking thread to write a brief. The decision stays open. */
   requestDecisionContext: { input: z.object({ id: z.string().min(1) }).strict(), output: decisionSchema },
+  /**
+   * The Points view's one read: the days in a range with what each held, and the ledger's whole total. `projectId`
+   * keeps one project's entries; omitted or null, every project counts. No CLI subcommand reads it.
+   */
+  points: {
+    input: z
+      .object({
+        from: day,
+        to: day,
+        projectId: z.string().min(1).nullish(),
+      })
+      .strict(),
+    output: z
+      .object({
+        days: z.array(pointsDaySchema),
+        totals: z.object({ points: z.number().int().min(0), decisions: z.number().int().min(0) }).strict(),
+        /** The oldest day the ledger still keeps, or null when it is empty. */
+        oldestDay: z.string().nullable(),
+      })
+      .strict(),
+    tags: () => [DECISIONS_TAG],
+  },
   /** Open the decision's side chat, creating it from the asking thread on first use. */
   discussDecision: {
     input: z.object({ id: z.string().min(1) }).strict(),

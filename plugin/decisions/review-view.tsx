@@ -18,6 +18,7 @@ import {
   type ReviewProof,
 } from './contract';
 import { GoalPill } from './decisions-view';
+import { earnedToday, pointsToast } from './points';
 import { CopyDecisionId } from './copy';
 import { DecisionSignals } from './signals';
 import { Brief, DecisionMocks } from './brief-view';
@@ -397,11 +398,14 @@ export function ReviewCard({
       const withImages = uploaded.length
         ? ` with ${uploaded.length} ${uploaded.length === 1 ? 'image' : 'images'}`
         : '';
-      toast.success(
-        saved.delivered
+      const today = await earnedToday((day) => rpc.call('points', { from: day, to: day }));
+      // The points the record carries are the points the server awarded, on both the merge route and the RPC.
+      toast.success(pointsToast(decision.points, today), {
+        description: saved.delivered
           ? `Sent "${result}"${withImages} to ${askerTitle}`
           : `Recorded "${result}". The asking thread is closed, so nothing was sent.`,
-      );
+        position: 'bottom-right',
+      });
     } catch (cause) {
       // The draft and the images stay in the card. The reason is shown once, in the card under the box: a toast would go away, and it covered Dismiss.
       setSendError(`Could not send the result. ${errorText(cause)}`);

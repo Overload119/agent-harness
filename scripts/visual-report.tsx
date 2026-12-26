@@ -20,6 +20,8 @@ import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { DecisionBriefing } from '../plugin/decisions/card-blocks';
+import { DecisionPoints, PointsBoard } from '../plugin/decisions/points-view';
+import { addDays, pointsGrid, type PointsDay } from '../plugin/decisions/points';
 
 const root = path.resolve(import.meta.dir, '..');
 const outDir = path.join(root, '.agent-harness', 'visual');
@@ -72,6 +74,46 @@ const manyChecks = {
   ),
 };
 
+/**
+ * A year of days for the Points states. Generated from a fixed pattern, so every run draws the same picture: it is
+ * sample data, never the ledger of the machine that runs the report.
+ */
+const SAMPLE_TODAY = '2026-12-25';
+function sampleDays(): PointsDay[] {
+  const { from, to } = pointsGrid(SAMPLE_TODAY);
+  const days: PointsDay[] = [];
+  let index = 0;
+  for (let day = from; day <= to; day = addDays(day, 1), index += 1) {
+    // A cheap, repeatable scatter: about four days in ten have nothing on them.
+    const noise = (index * 1_103_515_245 + 12_345) % 2_147_483_648;
+    if (noise % 10 < 4) continue;
+    const points = 40 + (noise % 260);
+    days.push({
+      day,
+      points,
+      projects: ['project'],
+      decisions: [
+        {
+          id: `dec_${index.toString(16).padStart(8, '0')}`,
+          points,
+          kind: index % 6 === 0 ? 'review' : 'decision',
+          projectId: 'project',
+          decidedAt: 0,
+        },
+      ],
+    });
+  }
+  return days;
+}
+const samplePoints = () => {
+  const days = sampleDays();
+  return {
+    days,
+    totals: { points: days.reduce((sum, day) => sum + day.points, 0), decisions: days.length },
+    oldestDay: days[0]?.day ?? null,
+  };
+};
+
 const card = (html: string) => `<div class="decision-card">${html}</div>`;
 const open = (html: string) => html.replace('<details class="decision-build"', '<details class="decision-build" open');
 
@@ -102,6 +144,30 @@ const states: State[] = [
     title: 'After, in the chips shape',
     note: 'Every check is its own chip with its own mark, so a failed one is visible instead of hidden behind a badge.',
     html: card(renderToStaticMarkup(<DecisionBriefing shape="checks" decision={manyChecks} />)),
+  },
+  {
+    id: 'card-points',
+    title: 'After: the card says what it is worth',
+    note: 'The points pill in the meta row, from DecisionPoints (a generated value), above the same decision: the user sees what their attention buys before they spend it.',
+    html: card(
+      `<header class="decision-meta"><span class="decision-blocking">Blocking</span><span class="decision-goal">Release 0.7.2</span><span>Coder →</span><span>3h 00m</span>${renderToStaticMarkup(
+        <DecisionPoints points={120} />,
+      )}</header>${renderToStaticMarkup(<DecisionBriefing decision={BRIEFING} />)}`,
+    ),
+  },
+  {
+    id: 'points-view',
+    title: 'Points: the year at a glance',
+    note: 'Generated sample days, not your ledger. Today, this week, the day streak and the all-time total, over 53 weeks of days; hovering one names its date, decisions and points.',
+    html: renderToStaticMarkup(<PointsBoard projectId="project" today={SAMPLE_TODAY} data={samplePoints()} />),
+  },
+  {
+    id: 'points-narrow',
+    title: 'Points in a narrow panel',
+    note: 'The same generated year at 360px: the cells share the width, so every week of the year stays visible instead of a sideways scroll.',
+    html: `<div style="width:360px">${renderToStaticMarkup(
+      <PointsBoard projectId={null} today={SAMPLE_TODAY} data={samplePoints()} />,
+    )}</div>`,
   },
 ];
 

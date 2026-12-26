@@ -1,7 +1,8 @@
-import { expect, test } from 'bun:test';
+import { expect, setSystemTime, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { PluginSidebarThread } from '@get-bb/plugin-sdk/app';
 import { decisionsContract, proofFileUrl, type ListedDecision } from './contract';
+import { localDay } from './points';
 
 const fixture = (id: string, title: string, extra: Partial<PluginSidebarThread> = {}) =>
   ({
@@ -51,6 +52,7 @@ const decision = (
   options: [],
   recommendation: null,
   blocking: false,
+  points: 50,
   status: 'open',
   answer: null,
   decidedBy: null,
@@ -207,7 +209,7 @@ test("the Decisions tab shows the PM family's decisions and sends the chosen ans
       const card = window.document.querySelector('[data-decision-id="dec_ship"]')!;
       expect(card.hasAttribute('data-focused')).toBe(true);
       // Inside its own PM family the PM's name is not repeated on each card.
-      expect(card.querySelector('.decision-meta')?.textContent).toBe('BlockingCoder →3h 00m');
+      expect(card.querySelector('.decision-meta')?.textContent).toBe('BlockingCoder →3h 00m50 pts');
       expect(card.querySelector('.decision-recommendation')?.textContent).toBe(
         'Recommended A/B test first: one day of data',
       );
@@ -347,6 +349,7 @@ test('the Hierarchy view lists who reports to whom, with direct, total and worki
         ['Decisions 3', 'true'],
         ['Product Review 0', 'false'],
         ['Hierarchy', 'false'],
+        ['Points', 'false'],
       ]);
     } finally {
       slot.lifecycle.unmount();
@@ -651,6 +654,7 @@ test('Product Review lists finished work with its link, where it lives and its s
         ['Decisions 3', 'false'],
         ['Product Review 1', 'true'],
         ['Hierarchy', 'false'],
+        ['Points', 'false'],
       ]);
       const card = window.document.querySelector('[data-decision-id="dec_related"]')!;
       expect(card.hasAttribute('data-focused')).toBe(true);
@@ -1452,6 +1456,7 @@ test('a decision whose asking thread is archived leaves every list and count, an
         'Decisions 3',
         'Product Review 0',
         'Hierarchy',
+        'Points',
       ]);
       expect(
         [...window.document.querySelectorAll('[role="tab"]')].map((tab) => [
@@ -2365,4 +2370,196 @@ test('a decision draws its labelled blocks with no fold, and marks the option it
       slot.lifecycle.unmount();
     }
   });
+});
+
+test('answering a card shows the points it earned and the day total, at the bottom right', async () => {
+  await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
+    const today = localDay(Date.now());
+    let list = [
+      decision('dec_today', 'coder', 'Ship it?', {
+        points: 120,
+        options: [{ label: 'Ship', detail: null }],
+      }),
+    ];
+    const rpc = {
+      decisions: () => list,
+      points: () => ({
+        days: [
+          {
+            day: today,
+            points: 340,
+            projects: ['project'],
+            decisions: [
+              { id: 'dec_today', points: 120, kind: 'decision', projectId: 'project', decidedAt: Date.now() },
+            ],
+          },
+        ],
+        totals: { points: 340, decisions: 2 },
+        oldestDay: today,
+      }),
+      decideDecision: (input: { id: string; answer: string }) => {
+        list = list.map((item) =>
+          item.id === input.id
+            ? { ...item, status: 'decided' as const, answer: input.answer, decidedBy: 'user' as const, delivered: true }
+            : item,
+        );
+        return list.find((item) => item.id === input.id)!;
+      },
+    };
+    const { toast } = await import('sonner');
+    const realSuccess = toast.success;
+    const notices: { message: unknown; description?: string; position?: string }[] = [];
+    toast.success = ((message: unknown, options?: object) => {
+      notices.push({ message, ...options });
+      return '';
+    }) as typeof toast.success;
+    const slot = renderSlot(
+      app.tabs.find((tab) => tab.id === 'decisions')!,
+      { threadId: 'coder', environment: null },
+      {
+        experimental_rpcContract: decisionsContract,
+        rpc,
+        sidebarThreads: { status: 'ready', threads },
+        experimental_fixedTabTarget: { tabId: 'decisions', target: { decisionId: 'dec_today' } },
+      },
+    );
+    const card = () => window.document.querySelector('[data-decision-id="dec_today"]');
+    try {
+      await act(async () => {});
+      await waitFor(() => expect(card() === null).toBe(false));
+      // Before any answer, the card says what the user's attention buys.
+      expect(card()!.querySelector('.decision-points')?.textContent).toBe('120 pts');
+      await act(async () => card()!.querySelector<HTMLButtonElement>('[role="radio"]')!.click());
+      await act(async () => card()!.querySelector<HTMLButtonElement>('.decision-send')!.click());
+      await waitFor(() => expect(notices).toHaveLength(1));
+      expect(notices[0]).toEqual({
+        message: '+120 points · 340 today',
+        description: 'Answer sent to Coder',
+        position: 'bottom-right',
+      });
+    } finally {
+      slot.lifecycle.unmount();
+      toast.success = realSuccess;
+    }
+  });
+});
+
+test('the Points view draws a GitHub-style year, its figures, and one project by default', async () => {
+  setSystemTime(new Date(2026, 11, 25, 10, 0));
+  try {
+    await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
+      const today = '2026-12-25';
+      const inputs: unknown[] = [];
+      // The same date format the grid prints in its tooltips.
+      const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
+      const dayLabel = (day: string) =>
+        longDate.format(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), 12));
+      const held = (day: string, points: number) => ({
+        day,
+        points,
+        projects: ['project'],
+        decisions: [
+          { id: `dec_${day.replaceAll('-', '')}`, points, kind: 'decision', projectId: 'project', decidedAt: 1 },
+        ],
+      });
+      const rpc = {
+        decisions: () => [],
+        points: (input: { from: string; to: string; projectId?: string }) => {
+          inputs.push(input);
+          return {
+            days: [held('2026-12-23', 50), held('2026-12-24', 100), held(today, 250)],
+            totals: { points: 400, decisions: 3 },
+            oldestDay: '2026-12-23',
+          };
+        },
+      };
+      const slot = renderSlot(
+        app.tabs.find((tab) => tab.id === 'decisions')!,
+        { threadId: 'coder', environment: null },
+        {
+          experimental_rpcContract: decisionsContract,
+          rpc,
+          sidebarThreads: { status: 'ready', threads },
+        },
+      );
+      try {
+        await act(async () => {});
+        // The fourth view sits after Hierarchy, and opening it reads the open thread's project.
+        const views = () =>
+          [...window.document.querySelectorAll('.decisions-view button')].map((item) => item.textContent);
+        expect(views()).toEqual(['Decisions 0', 'Product Review 0', 'Hierarchy', 'Points']);
+        await act(async () => {
+          [...window.document.querySelectorAll<HTMLButtonElement>('.decisions-view button')]
+            .find((item) => item.textContent === 'Points')!
+            .click();
+        });
+        await waitFor(() => expect(window.document.querySelector('.points-view')).not.toBeNull());
+        expect(inputs.at(-1)).toEqual({ from: '2025-12-21', to: '2026-12-26', projectId: 'project' });
+        expect(
+          [...window.document.querySelectorAll('.points-figures figure')].map((figure) => figure.textContent),
+        ).toEqual(['250Today', '400This week', '3Day streak', '400All time']);
+        // One cell per day of the year, at the intensity of that day against the busiest day drawn.
+        const cells = [...window.document.querySelectorAll<HTMLElement>('.points-week .points-cell')];
+        expect(cells).toHaveLength(53 * 7);
+        const title = (day: string) => cells.find((item) => item.getAttribute('title')?.startsWith(dayLabel(day)));
+        expect(title('2026-12-25')?.getAttribute('title')?.endsWith('1 decision, 250 points')).toBe(true);
+        expect(title('2026-12-25')?.getAttribute('data-today')).toBe('');
+        expect(title('2026-12-25')?.getAttribute('data-level')).toBe('4');
+        expect(title('2026-12-24')?.getAttribute('data-level')).toBe('2');
+        expect(title('2026-12-23')?.getAttribute('data-level')).toBe('1');
+        expect(title('2026-12-22')?.getAttribute('data-level')).toBe('0');
+        expect(title('2026-12-22')?.getAttribute('title')?.endsWith('nothing decided')).toBe(true);
+        expect(window.document.querySelector('.points-head')?.textContent).toBe('This project3 answers');
+        // The grid runs from the Sunday 52 weeks back to the Saturday of this week.
+        expect(cells[0]!.getAttribute('title')?.startsWith(dayLabel('2025-12-21'))).toBe(true);
+      } finally {
+        slot.lifecycle.unmount();
+      }
+    });
+  } finally {
+    setSystemTime();
+  }
+});
+
+test('with no project the Points view counts every project, and says so when nothing is recorded', async () => {
+  setSystemTime(new Date(2026, 11, 25, 10, 0));
+  try {
+    await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
+      const inputs: { projectId?: string }[] = [];
+      const slot = renderSlot(
+        app.tabs.find((tab) => tab.id === 'decisions')!,
+        // A thread that is not in the sidebar has no project to filter by.
+        { threadId: 'gone', environment: null },
+        {
+          experimental_rpcContract: decisionsContract,
+          rpc: {
+            decisions: () => [],
+            points: (input: { projectId?: string }) => {
+              inputs.push(input);
+              return { days: [], totals: { points: 0, decisions: 0 }, oldestDay: null };
+            },
+          },
+          sidebarThreads: { status: 'ready', threads },
+        },
+      );
+      try {
+        await act(async () => {});
+        await act(async () => {
+          [...window.document.querySelectorAll<HTMLButtonElement>('.decisions-view button')]
+            .find((item) => item.textContent === 'Points')!
+            .click();
+        });
+        await waitFor(() => expect(window.document.querySelector('.points-empty')).not.toBeNull());
+        expect(inputs.at(-1)).toEqual({ from: '2025-12-21', to: '2026-12-26' });
+        expect(window.document.querySelector('.points-empty')?.textContent).toBe(
+          'No points yet. When you answer a decision or a review, the day you answered it fills in here.',
+        );
+        expect(window.document.querySelector('.points-grid, .points-calendar')).toBeNull();
+      } finally {
+        slot.lifecycle.unmount();
+      }
+    });
+  } finally {
+    setSystemTime();
+  }
 });

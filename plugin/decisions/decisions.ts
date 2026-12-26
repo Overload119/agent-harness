@@ -47,6 +47,7 @@ import { briefPageFiles } from './brief-pages';
 import { pageFileError } from '../pages/segments';
 import { readStoragePage } from '../pages/storage';
 import { effectiveGoal, goalStore, type OwnedGoal } from './goals';
+import { localDay, pointsLedger, suggestStoredPoints, suggestPoints, POINTS_MAX } from './points';
 
 const samePins = (a: MergePins, b: MergePins) =>
   a.candidateSha === b.candidateSha &&
@@ -68,6 +69,9 @@ const recordBytes = (decision: Decision) => Buffer.byteLength(JSON.stringify(dec
 /** The start of a long text, for an error message. The stored text is never shortened. */
 /** How much of a decided answer `bb decisions list` prints as text. `bb decisions show` and `--json` give the whole answer. */
 const LISTED_ANSWER_MAX = 1000;
+/** Whether a stored record already carries the points it was given, as records saved after points existed do. */
+const hasPoints = (stored: unknown) =>
+  typeof stored === 'object' && stored !== null && typeof (stored as { points?: unknown }).points === 'number';
 const excerpt = (text: string) =>
   text.length > 200 ? `${text.slice(0, 200)}… (${text.length.toLocaleString('en-US')} characters)` : text;
 /** Decided items are a log; only the newest are kept and listed. */
@@ -194,11 +198,14 @@ export const cardBlocks = (parts: CardParts): CardBlock[] => [
 function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) {
   const proofs = proofStore(bb);
   const pages = pageStore(bb);
+  const ledger = pointsLedger(bb);
   const key = (id: string) => PREFIX + id;
   const changed = () => bb.rpc.experimental_invalidate([DECISIONS_TAG]);
   const read = async (id: string) => {
     const saved = await bb.storage.kv.get(key(id));
-    return saved === undefined ? null : decisionSchema.parse(saved);
+    if (saved === undefined) return null;
+    const decision = decisionSchema.parse(saved);
+    return hasPoints(saved) ? decision : { ...decision, points: suggestStoredPoints(decision) };
   };
   const required = async (id: string) => {
     const decision = await read(id);
@@ -209,8 +216,10 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     (
       await Promise.all(
         (await bb.storage.kv.list(PREFIX)).map(async (storedKey) => {
-          const parsed = decisionSchema.safeParse(await bb.storage.kv.get(storedKey));
-          return parsed.success ? [parsed.data] : [];
+          const saved = await bb.storage.kv.get(storedKey);
+          const parsed = decisionSchema.safeParse(saved);
+          if (!parsed.success) return [];
+          return [hasPoints(saved) ? parsed.data : { ...parsed.data, points: suggestStoredPoints(parsed.data) }];
         }),
       )
     ).flat();
@@ -277,6 +286,27 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     pages.deleteDecision(id);
     proofs.deleteDecision(id);
   };
+  /** The asking thread's project when the item was answered, so the calendar can keep one project's days. Never a reason to fail an answer. */
+  async function askingProject(threadId: string): Promise<string | null> {
+    try {
+      const thread = await bb.sdk.threads.get({ threadId });
+      return typeof thread.projectId === 'string' && thread.projectId ? thread.projectId : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Add an answered item's points to the day it was answered. The ledger keeps one entry per decision. */
+  async function award(decision: Decision) {
+    if (decision.decidedAt === null) return;
+    await ledger.award({
+      decisionId: decision.id,
+      day: localDay(decision.decidedAt),
+      projectId: await askingProject(decision.threadId),
+      points: decision.points,
+      kind: decision.review ? 'review' : 'decision',
+      decidedAt: decision.decidedAt,
+    });
+  }
   /** Delete every held item whose time to undo is over. It runs after that time, before the next item is held, and at start, for an item held when the plugin last stopped. */
   const purgeHeld = async () => {
     for (const storedKey of await bb.storage.kv.list(HELD_PREFIX)) {
@@ -603,6 +633,14 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
     }
     // Persist before dispatch: a lost response must never send the answer twice.
     const decided = await save(record);
+    // The points go into the day's ledger once per decision, whether or not the answer is sent. They are kept apart
+    // from the decision because the log keeps only the newest 200 decided items. A ledger that cannot be written
+    // never turns a saved answer into a reported failure.
+    try {
+      await award(record);
+    } catch {
+      /* the answer is saved and is reported as saved */
+    }
     if (!notify) {
       changed();
       return decided;
@@ -662,6 +700,9 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
   });
 
   const handlers = {
+    /** The Points view's one read. The UI filters by project; no CLI subcommand reads it. */
+    points: async ({ from, to, projectId }: { from: string; to: string; projectId?: string | null }) =>
+      ledger.summary({ from, to, projectId }),
     decisions: async ({
       status = 'open',
       pmThreadId,
@@ -724,6 +765,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
       options?: { label: string; detail?: string | null }[];
       recommendation?: string | null;
       blocking?: boolean;
+      points?: number;
       brief?: string | null;
       pagesThreadId?: string | null;
       mocks?: MockTab[];
@@ -774,6 +816,18 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
       const goalOverride =
         input.goal === undefined ? null : { goalId: input.goal === null ? null : await requireGoal(input.goal) };
       const earlier = await existingEarlier(input.earlier ?? [], null);
+      // The value the card shows, and what answering it will be worth. An agent that gives none gets the suggestion
+      // from this record, so two identical decisions always get the same number.
+      const points =
+        input.points ??
+        suggestPoints({
+          review: input.review != null,
+          brief,
+          mocks,
+          options: input.options,
+          earlier,
+          blocking: input.blocking,
+        });
       const id = `dec_${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`;
       const decision = await save(
         {
@@ -787,6 +841,7 @@ function createHandlers(bb: BbPluginApi, readGoals: () => readonly OwnedGoal[]) 
           })),
           recommendation: input.recommendation?.trim() || null,
           blocking: input.blocking ?? false,
+          points,
           blocks: input.blocks ?? [],
           status: 'open',
           answer: null,
@@ -1098,6 +1153,7 @@ function describe(decision: ListedDecision, now: number, fullAnswer = false) {
         ]
       : []),
     `  asked by ${decision.threadTitle ? JSON.stringify(decision.threadTitle) : 'a deleted thread'} (${decision.threadId}), ${formatIdle(now - decision.createdAt)} ago`,
+    `  worth ${decision.points} points; answering it adds them to today's total in the Points view`,
   ];
   if (decision.goal)
     lines.push(
@@ -1491,6 +1547,13 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
         },
         ...CARD_OPTIONS,
         blocking: { type: 'boolean', description: 'Work is stopped until this is decided; listed first' },
+        points: {
+          type: 'integer',
+          min: 0,
+          max: POINTS_MAX,
+          placeholder: '0-1000',
+          description: `How big a call this is, 0 to ${POINTS_MAX}: the more the user has to read before answering, and the more their answer costs them, the higher. The card shows it, and answering adds it to that day in the Points view. Omit it for the server's suggestion from the record: 50 for a plain decision, 250 for a product review, +50 for a brief, +50 for mock tabs, +25 for 3 or more options, +25 for linked earlier decisions, +100 when blocking. Scale: 5-25 acknowledge, 40-100 normal judgement, 120-250 needs context, 300-600 product call, 700-1000 high stakes`,
+        },
         brief: {
           type: 'string',
           aliases: ['markdown', 'brief-markdown'],
@@ -1654,6 +1717,7 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
           options,
           recommendation: input.options.recommend,
           blocking: input.options.blocking,
+          points: input.options.points,
           brief: input.options.brief,
           pagesThreadId: input.options['pages-thread'] ?? ctx.threadId,
           mocks: input.options.mock.map(mockTab),
@@ -1703,8 +1767,8 @@ export function decisionCommands(handlers: DecisionHandlers): Record<string, Plu
           stdout: input.options.json
             ? JSON.stringify(decision)
             : decision.review
-              ? `Recorded product review ${decision.id} with ${count(decision.review.steps.length, 'step')} and ${decision.review.proof ? proofCount(decision.review.proof) : 'no proof'}. The user tries it from the Product Review view in BB; the result arrives in thread ${decision.threadId} as a message. Keep the link working until then.`
-              : `Recorded ${decision.id}. The user answers it in BB; the answer arrives in thread ${decision.threadId} as a message.`,
+              ? `Recorded product review ${decision.id} (${decision.points} points) with ${count(decision.review.steps.length, 'step')} and ${decision.review.proof ? proofCount(decision.review.proof) : 'no proof'}. The user tries it from the Product Review view in BB; the result arrives in thread ${decision.threadId} as a message. Keep the link working until then.`
+              : `Recorded ${decision.id} (${decision.points} points). The user answers it in BB; the answer arrives in thread ${decision.threadId} as a message.`,
           ...(notes.flat().length ? { stderr: notes.flat().join('\n') } : {}),
         };
       },

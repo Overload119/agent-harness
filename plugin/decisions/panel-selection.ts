@@ -1,10 +1,10 @@
 import { readStored, writeStored } from '../browser-store';
 
-export type PanelView = 'decisions' | 'review' | 'org';
+export type PanelView = 'decisions' | 'review' | 'org' | 'points';
 export type PanelScope = 'family' | 'all';
 
 const KEY = 'agent-harness:decisions-selection';
-const VIEWS: readonly PanelView[] = ['decisions', 'review', 'org'];
+const VIEWS: readonly PanelView[] = ['decisions', 'review', 'org', 'points'];
 const THREADS_KEPT = 100;
 
 type Selection = { view: PanelView; threadsShowingAll: string[] };
