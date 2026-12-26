@@ -118,6 +118,7 @@ test('clicking a decision ID in chat opens the Decisions tab on that decision, a
       hostName: null,
       threadArchived: false,
       threadTitle: 'Asker',
+      projectId: 'project',
       pmThreadIds: [],
       pmTitle: null,
       ...extra,

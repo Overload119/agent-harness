@@ -39,6 +39,27 @@ const threads = [
   fixture('coder', 'Coder', { parentThreadId: 'search' }),
   fixture('loose', 'Scratch'),
 ];
+// A second project of its own, with one PM family in it, so a scope can be told apart from the PM tree.
+const otherProject = [
+  fixture('feedpm', 'PM: Feed', { parentThreadId: 'chief', projectId: 'project_feed' }),
+  fixture('feedworker', 'Fix feed ranking', { parentThreadId: 'feedpm', projectId: 'project_feed' }),
+];
+const projects = [
+  {
+    id: 'project',
+    name: 'Agent Harness',
+    isPersonal: false,
+    href: '/projects/project',
+    settingsHref: '/projects/project/settings',
+  },
+  {
+    id: 'project_feed',
+    name: 'Feed App',
+    isPersonal: false,
+    href: '/projects/project_feed',
+    settingsHref: '/projects/project_feed/settings',
+  },
+];
 const decision = (
   id: string,
   threadId: string,
@@ -73,6 +94,7 @@ const decision = (
   hostId: null,
   hostName: null,
   threadArchived: false,
+  projectId: threads.find((thread) => thread.id === threadId)?.projectId ?? null,
   threadTitle: threads.find((thread) => thread.id === threadId)?.displayTitle ?? null,
   pmThreadIds: threadId === 'loose' ? [] : ['search', 'chief'],
   pmTitle: threadId === 'loose' ? null : 'PM: Search',
@@ -195,17 +217,22 @@ test("the Decisions tab shows the PM family's decisions and sends the chosen ans
       ) as unknown as HTMLButtonElement;
     try {
       await act(async () => {});
-      // Opened from a worker, the tab shows its PM's family: blocking first, and nothing from outside the family.
-      await waitFor(() => expect(cards()).toEqual(['dec_ship', 'dec_index']));
+      // Opened on a worker, the tab shows its own project first: every item in it, from every PM family.
+      // Each test thread is in one project, and no project list is passed, so the tab has no name to show.
+      await waitFor(() => expect(cards()).toEqual(['dec_ship', 'dec_index', 'dec_repo']));
       expect(
         [...window.document.querySelectorAll('[role="tab"]')].map((tab) => [
           tab.textContent,
           tab.getAttribute('aria-selected'),
         ]),
       ).toEqual([
-        ['PM: Search 2', 'true'],
+        ['This project 3', 'true'],
+        ['PM: Search 2', 'false'],
         ['All 3', 'false'],
       ]);
+      // One click puts the PM tree back: the worker's own family, blocking first, and nothing from outside it.
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click());
+      await waitFor(() => expect(cards()).toEqual(['dec_ship', 'dec_index']));
       const card = window.document.querySelector('[data-decision-id="dec_ship"]')!;
       expect(card.hasAttribute('data-focused')).toBe(true);
       // Inside its own PM family the PM's name is not repeated on each card.
@@ -357,6 +384,137 @@ test('the Hierarchy view lists who reports to whom, with direct, total and worki
   });
 });
 
+test("the list opens on the open thread's project and names it, and an item from another project opens All", async () => {
+  await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
+    const list = [
+      ...sample(),
+      decision('dec_feed00', 'feedworker', 'Ship the new feed ranking?', {
+        projectId: 'project_feed',
+        pmThreadIds: ['feedpm'],
+        pmTitle: 'PM: Feed',
+      }),
+    ];
+    const mount = (decisionId?: string) =>
+      renderSlot(
+        app.tabs.find((tab) => tab.id === 'decisions')!,
+        { threadId: 'coder', environment: null },
+        {
+          experimental_rpcContract: decisionsContract,
+          rpc: { decisions: () => list },
+          sidebarThreads: { status: 'ready', threads: [...threads, ...otherProject], projects },
+          ...(decisionId ? { experimental_fixedTabTarget: { tabId: 'decisions', target: { decisionId } } } : {}),
+        },
+      );
+    const cards = () =>
+      [...window.document.querySelectorAll('.decision-card')].map((card) => card.getAttribute('data-decision-id'));
+    const tabs = () =>
+      [...window.document.querySelectorAll('[role="tab"]')].map((tab) => [
+        tab.textContent,
+        tab.getAttribute('aria-selected'),
+        tab.getAttribute('title'),
+      ]);
+    let slot = mount();
+    try {
+      await act(async () => {});
+      // The project comes first and carries its own name and count; the other project's item is not in it.
+      await waitFor(() => expect(cards()).toEqual(['dec_ship', 'dec_index', 'dec_repo']));
+      expect(tabs()).toEqual([
+        ['Agent Harness 3', 'true', 'Decisions asked by threads in Agent Harness'],
+        ['PM: Search 2', 'false', 'Decisions asked by PM: Search and the threads below it'],
+        ['All 4', 'false', 'Open decisions from every thread'],
+      ]);
+      // The PM tree tab is the list it was before the project scope existed.
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click());
+      expect(cards()).toEqual(['dec_ship', 'dec_index']);
+      // All is every project, which is the only place the other project's item shows.
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click());
+      expect(cards()).toEqual(['dec_ship', 'dec_index', 'dec_feed00', 'dec_repo']);
+    } finally {
+      slot.lifecycle.unmount();
+    }
+    // A focused item from another project opens the scope that shows it, as one from another family does.
+    slot = mount('dec_feed00');
+    try {
+      await act(async () => {});
+      await waitFor(() =>
+        expect(window.document.querySelector('[data-decision-id="dec_feed00"]')?.hasAttribute('data-focused')).toBe(
+          true,
+        ),
+      );
+      expect(tabs()[2]).toEqual(['All 4', 'true', 'Open decisions from every thread']);
+    } finally {
+      slot.lifecycle.unmount();
+    }
+  });
+});
+
+test('the Hierarchy draws the open project alone, every thread in All, and every thread when the reader is not in the scope', async () => {
+  await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
+    const all = [...threads, ...otherProject];
+    const mount = (threadId: string) =>
+      renderSlot(
+        app.tabs.find((tab) => tab.id === 'decisions')!,
+        { threadId, environment: null },
+        {
+          experimental_rpcContract: decisionsContract,
+          rpc: { decisions: () => [] },
+          sidebarThreads: { status: 'ready', threads: all, projects },
+        },
+      );
+    const rows = () =>
+      [...window.document.querySelectorAll('.org-row[data-thread-id]')].map((row) =>
+        row.getAttribute('data-thread-id'),
+      );
+    const button = (label: string) =>
+      [...window.document.querySelectorAll('button')].find((item) => item.textContent === label) as unknown as
+        HTMLButtonElement | undefined;
+    const hierarchy = async () => {
+      await act(async () => {});
+      await act(async () => button('Hierarchy')!.click());
+    };
+    // The open thread's project only: the other project's PM and its worker are not in the chart.
+    let slot = mount('coder');
+    try {
+      await hierarchy();
+      await waitFor(() => expect(window.document.querySelector('.org-chart')).not.toBeNull());
+      expect(rows()).toEqual(['chief', 'search', 'coder']);
+      expect(window.document.querySelector('.org-summary > span')?.textContent).toBe(
+        '3 threads · 2 with reports · 0 working now',
+      );
+    } finally {
+      slot.lifecycle.unmount();
+    }
+    // All draws every project.
+    slot = mount('coder');
+    try {
+      await act(async () => {});
+      // The panel remembered the Hierarchy view, so it opens on the list, where the scope is chosen.
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('.decisions-view button')[0]!.click());
+      await waitFor(() => expect(window.document.querySelector('[role="tab"]')).not.toBeNull());
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click());
+      await act(async () => button('Hierarchy')!.click());
+      await waitFor(() => expect(window.document.querySelector('.org-chart')).not.toBeNull());
+      // Every project: the other project's PM is here, and its worker waits under it like any collapsed team.
+      expect(rows()).toEqual(['chief', 'feedpm', 'search', 'coder']);
+    } finally {
+      slot.lifecycle.unmount();
+    }
+    // A reader on a thread no list has (an archived one, say) gets the whole chart instead of a chart without them.
+    slot = mount('archived-thread');
+    try {
+      await hierarchy();
+      await waitFor(() => expect(window.document.querySelector('.org-chart')).not.toBeNull());
+      // Every thread, not the empty set the reader's unknown project would give: the whole tree is drawn.
+      expect(rows()).toEqual(['chief', 'feedpm', 'search']);
+      expect(window.document.querySelector('.org-summary > span')?.textContent).toBe(
+        '5 threads · 3 with reports · 0 working now',
+      );
+    } finally {
+      slot.lifecycle.unmount();
+    }
+  });
+});
+
 test("More context asks the asking thread, the brief opens on the decision's own page, and a side chat opens below it", async () => {
   await withDom(async ({ window, act, waitFor, renderSlot, app }) => {
     let list = sample();
@@ -400,6 +558,8 @@ test("More context asks the asking thread, the brief opens on the decision's own
     };
     try {
       await act(async () => {});
+      // This test is about the card's own tools, so it reads one PM family; the scopes have their own test.
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click());
       await waitFor(() => expect(window.document.querySelectorAll('.decision-card')).toHaveLength(2));
       // Without a brief the card offers one click to ask for it, and a side chat.
       expect([...card('dec_index').querySelectorAll('.decision-help > *')].map((item) => item.textContent)).toEqual([
@@ -740,7 +900,8 @@ test('Product Review lists finished work with its link, where it lives and its s
       expect(window.document.querySelector('.decisions-decided-toggle')?.textContent).toBe('Reviewed 1');
       // The decisions list never showed the review.
       await act(async () => window.document.querySelectorAll<HTMLButtonElement>('.decisions-view button')[0]!.click());
-      expect(cards()).toEqual(['dec_ship', 'dec_index']);
+      // Every open decision of this project, from every PM family in it.
+      expect(cards()).toEqual(['dec_ship', 'dec_index', 'dec_repo']);
       expect(window.document.querySelector('.decisions-decided-toggle')?.textContent).toBe('Decided 1');
     } finally {
       slot.lifecycle.unmount();
@@ -1372,13 +1533,13 @@ test('a link to a decided item opens the Decided log on it, and one past the loa
     const focusedRow = () => window.document.querySelector('.decisions-decided li[data-focused]');
     const forgetSelectionLeftByTheLinksAbove = () =>
       window.sessionStorage.removeItem('agent-harness:decisions-selection');
-    // A decided item in the list: the log opens, in "All" because the reader's thread is outside that PM family, and the row is marked.
+    // A decided item in the list: the log opens on the item's own scope, and the row is marked.
     let slot = render('dec_old');
     try {
       await act(async () => {});
       await waitFor(() => expect(focusedRow()?.getAttribute('data-decided-id')).toBe('dec_old'));
       expect(window.document.querySelector('.decisions-decided-toggle')?.getAttribute('aria-expanded')).toBe('true');
-      expect(window.document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('All 3');
+      expect(window.document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('This project 3');
       expect(focusedRow()?.querySelector('.decision-answer')?.textContent).toBe('Yes, for one release');
       expect(lookups).toEqual([]);
     } finally {
@@ -1399,9 +1560,10 @@ test('a link to a decided item opens the Decided log on it, and one past the loa
     slot = render('dec_00000000');
     try {
       await act(async () => {});
+      // Read in the reader's own PM tree: it holds one open decision and no decided ones.
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click());
       await waitFor(() => expect(lookups.at(-1)).toBe('dec_00000000'));
       expect(focusedRow()).toBeNull();
-      // The reader's own thread has one open decision and no decided ones; nothing else was opened or switched.
       expect(
         [...window.document.querySelectorAll('.decision-card')].map((card) => card.getAttribute('data-decision-id')),
       ).toEqual(['dec_repo']);
@@ -1464,6 +1626,7 @@ test('a decision whose asking thread is archived leaves every list and count, an
           tab.getAttribute('aria-selected'),
         ]),
       ).toEqual([
+        ['This project 3', 'false'],
         ['PM: Search 2', 'false'],
         ['All 3', 'true'],
       ]);
@@ -1485,12 +1648,14 @@ test('a decision whose asking thread is archived leaves every list and count, an
       ]).toEqual(['Billing: verify now, or wait?', 'Recommended: Verify now', 'Thread archived', 'Scratch →']);
       expect([row.querySelector('textarea'), row.querySelector('.decision-send')]).toEqual([null, null]);
       expect(row.querySelector('.decision-copy')).not.toBeNull();
-      // The family scope does not show the section; an archived review is under Product Review, also uncounted.
+      // No scope but All shows the section; an archived review is under Product Review, also uncounted.
       await act(async () => window.document.querySelector<HTMLButtonElement>('[role="tab"]')!.click());
       expect(section()).toBeNull();
       await act(async () => window.document.querySelectorAll<HTMLButtonElement>('.decisions-view button')[1]!.click());
       await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click());
       expect(window.document.querySelector('.decisions-empty')?.textContent).toBe('No open reviews.');
+      expect(section()).toBeNull();
+      await act(async () => window.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click());
       expect(section()?.querySelector('.decisions-decided-toggle')?.textContent).toBe('Archived with their thread 1');
     } finally {
       panel.lifecycle.unmount();
@@ -2246,7 +2411,8 @@ test('the selected view comes back for every thread and the PM or All choice for
     };
 
     let slot = mount('coder');
-    await shown(['Decisions', 'PM: Search']);
+    // No stored choice yet, and no project list in this test, so the project tab has no name to show.
+    await shown(['Decisions', 'This project']);
     await click('.decisions-view button', 'Product Review');
     await click('[role="tab"]', 'All');
     // BB unmounts the tab when another panel tab, another thread, or another page is opened, and on a reload.
@@ -2256,7 +2422,7 @@ test('the selected view comes back for every thread and the PM or All choice for
     slot.lifecycle.unmount();
 
     slot = mount('loose');
-    await shown(['Product Review', 'Scratch']);
+    await shown(['Product Review', 'This project']);
     await click('.decisions-view button', 'Hierarchy');
     slot.lifecycle.unmount();
     slot = mount('loose');
@@ -2276,7 +2442,7 @@ test('the selected view comes back for every thread and the PM or All choice for
       JSON.stringify({ view: 'removed-view', threadsShowingAll: 'coder' }),
     );
     slot = mount('coder');
-    await shown(['Decisions', 'PM: Search']);
+    await shown(['Decisions', 'This project']);
     slot.lifecycle.unmount();
   });
 });

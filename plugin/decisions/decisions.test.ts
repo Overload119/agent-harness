@@ -6,14 +6,15 @@ import { decisionsContract, proofFileUrl } from './contract';
 import { DECISION_RECORD_MAX_BYTES, decisionHandlers, planNumber, UNDO_MS, videoType } from './decisions';
 import { localDay } from './points';
 
-// Chief of Staff → PM: Search → worker; "loose" has no PM above it.
-const TREE: Record<string, { title: string; parentThreadId: string | null; archivedAt?: number }> = {
-  chief: { title: 'Chief of Staff: Operations', parentThreadId: null },
-  pm: { title: 'PM: Search', parentThreadId: 'chief' },
-  worker: { title: 'Fix ranking', parentThreadId: 'pm' },
-  loose: { title: 'Scratch', parentThreadId: null },
-  archived: { title: 'Old work', parentThreadId: 'pm', archivedAt: 5 },
-};
+// Chief of Staff → PM: Search → worker; "loose" has no PM above it. Every thread is in one project.
+const TREE: Record<string, { title: string; parentThreadId: string | null; archivedAt?: number; projectId?: string }> =
+  {
+    chief: { title: 'Chief of Staff: Operations', parentThreadId: null },
+    pm: { title: 'PM: Search', parentThreadId: 'chief' },
+    worker: { title: 'Fix ranking', parentThreadId: 'pm' },
+    loose: { title: 'Scratch', parentThreadId: null },
+    archived: { title: 'Old work', parentThreadId: 'pm', archivedAt: 5 },
+  };
 
 /** The three texts every new product review carries. */
 const REASONS = [
@@ -102,6 +103,7 @@ function host(options: { failSend?: () => boolean; goals?: () => FakeGoal[] | nu
             title: thread.title,
             parentThreadId: thread.parentThreadId,
             archivedAt: thread.archivedAt ?? null,
+            projectId: thread.projectId ?? 'project-1',
             environmentId: 'env',
           });
           // The worker runs on a remote machine; every other thread is on the local one.
@@ -1330,6 +1332,53 @@ test('a decision is archived with its asking thread, and comes back when the thr
   } finally {
     TREE.worker = worker;
     delete worker.archivedAt;
+    await harness.lifecycle.dispose();
+  }
+});
+
+test('every listed item names the project of its asking thread, and only a gone thread has none', async () => {
+  const { bb, harness } = host();
+  const added: Record<string, (typeof TREE)[string]> = {
+    feed: { title: 'PM: Feed', parentThreadId: null, projectId: 'project-feed' },
+    feedworker: { title: 'Fix the feed ranking', parentThreadId: 'feed', projectId: 'project-feed' },
+    oldfeed: { title: 'Old feed work', parentThreadId: 'feed', archivedAt: 5, projectId: 'project-feed' },
+  };
+  try {
+    plugin(bb);
+    Object.assign(TREE, added);
+    const call = harness.behavior.callRpc as (method: string, input: unknown) => Promise<unknown>;
+    const run = (argv: string[]) => harness.behavior.runCli(['decisions', ...argv], {});
+    const here = (await call('addDecision', { threadId: 'worker', question: 'Ship to everyone?' })) as Decision;
+    const there = (await call('addDecision', {
+      threadId: 'feedworker',
+      question: 'Ship the feed ranking?',
+    })) as Decision;
+    const archived = (await call('addDecision', {
+      threadId: 'oldfeed',
+      question: 'Keep the old feed?',
+    })) as Decision;
+    // Open, decided, and archived with the asking thread: each names that thread's project.
+    await call('decideDecision', { id: there.id, answer: 'Not yet', decidedBy: 'user' });
+    const listed = (await call('decisions', { status: 'all' })) as ListedDecision[];
+    expect(listed.map((item) => [item.id, item.projectId, item.threadArchived])).toEqual([
+      [here.id, 'project-1', false],
+      [archived.id, 'project-feed', true],
+      [there.id, 'project-feed', false],
+    ]);
+    // --json carries it, so a script can group the list by project without a sidebar.
+    const json = JSON.parse((await run(['list', '--json', '--status', 'all'])).stdout) as ListedDecision[];
+    expect(json.map((item) => [item.id, item.projectId])).toEqual([
+      [here.id, 'project-1'],
+      [archived.id, 'project-feed'],
+      [there.id, 'project-feed'],
+    ]);
+    // A deleted thread is gone, so nothing can say which project it was in; its item is kept with no project.
+    delete TREE.feedworker;
+    expect(
+      ((await call('decisions', { status: 'all' })) as ListedDecision[]).find((item) => item.id === there.id),
+    ).toMatchObject({ projectId: null, threadTitle: null });
+  } finally {
+    for (const id of Object.keys(added)) delete TREE[id];
     await harness.lifecycle.dispose();
   }
 });

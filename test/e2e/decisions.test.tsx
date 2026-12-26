@@ -9,6 +9,7 @@ import { DecisionBriefing } from '../../plugin/decisions/card-blocks';
 import { decisionsContract, type Decision, type ListedDecision } from '../../plugin/decisions/contract';
 import { decisionHandlers } from '../../plugin/decisions/decisions';
 import { localDay, POINTS_PREFIX } from '../../plugin/decisions/points';
+import { scopedThreads, showsItem } from '../../plugin/decisions/scope';
 
 /**
  * The whole decision journey on a fresh, empty BB, as one end-to-end test.
@@ -17,7 +18,9 @@ import { localDay, POINTS_PREFIX } from '../../plugin/decisions/points';
  * does, and then drives the surfaces a user does, in order: the asking thread records a decision through
  * its CLI with the card's blocks, the Decisions tab lists it through the RPC it calls, the card is
  * rendered from that stored record, the user answers it through the RPC the button calls, and the answer
- * message reaches the asking thread. The run writes its transcript and the rendered card into
+ * message reaches the asking thread. A second project then asks its own decision, and the run proves the
+ * project scope with the plugin's own filter: each listed item names its project, and each scope holds only
+ * what it says it holds. The run writes its transcript and the rendered card into
  * `.agent-harness/e2e/<stamp>/`, so a reviewer reads the result instead of re-running it.
  *
  * Limits, stated so a green run is not read as more than it is: this is the plugin against the SDK's own
@@ -30,9 +33,14 @@ const outputRoot = path.join(root, '.agent-harness', 'e2e');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const dir = path.join(outputRoot, stamp);
 
-const TREE: Record<string, { title: string; parentThreadId: string | null }> = {
-  pm: { title: 'PM: Search', parentThreadId: null },
-  worker: { title: 'Fix ranking', parentThreadId: 'pm' },
+// Two projects on one fake BB, so the project scope can be told apart from the PM tree and from All.
+const SEARCH = 'project_search';
+const FEED = 'project_feed';
+const TREE: Record<string, { title: string; parentThreadId: string | null; projectId: string }> = {
+  pm: { title: 'PM: Search', parentThreadId: null, projectId: SEARCH },
+  worker: { title: 'Fix ranking', parentThreadId: 'pm', projectId: SEARCH },
+  feedpm: { title: 'PM: Feed', parentThreadId: null, projectId: FEED },
+  feedworker: { title: 'Fix the feed ranking', parentThreadId: 'feedpm', projectId: FEED },
 };
 
 function makeHost() {
@@ -65,6 +73,7 @@ function makeHost() {
             title: thread.title,
             parentThreadId: thread.parentThreadId,
             archivedAt: null,
+            projectId: thread.projectId,
             environmentId: 'env',
           });
           return include === 'environment'
@@ -253,11 +262,74 @@ ${css}</style></head><body><main><div class="decisions-panel"><div class="decisi
     expect(await call('decisions', { threadId: 'worker' })).toEqual([]);
     say(`\n## 6. Read back\n\ndecisions show → decided; the open list is empty again.`);
 
+    // 6. A second project on the same BB: every listed item names its own project, and each scope shows only its own.
+    const feedAdd = await harness.behavior.runCli(
+      [
+        'decisions',
+        'add',
+        '--question',
+        'Ship the new feed ranking?',
+        '--option',
+        'Ship it',
+        '--option',
+        'Wait',
+        '--json',
+      ],
+      { threadId: 'feedworker' },
+    );
+    expect(feedAdd.exitCode).toBe(0);
+    const feed = JSON.parse(feedAdd.stdout) as Decision;
+    const both = (await call('decisions', { status: 'all' })) as ListedDecision[];
+    expect(both.map((item) => [item.id, item.projectId])).toEqual([
+      [feed.id, FEED],
+      [decision.id, SEARCH],
+    ]);
+    // The scopes the panel draws, applied to the same two items through the plugin's own filter.
+    const sides = (projectId: string) => ({
+      projectId,
+      familyIds: new Set(
+        Object.entries(TREE)
+          .filter(([, thread]) => thread.projectId === projectId)
+          .map(([id]) => id),
+      ),
+    });
+    const inScope = (scope: 'project' | 'family' | 'all', projectId: string) =>
+      both.filter((item) => showsItem(scope, sides(projectId), item.threadId, item.projectId)).map((item) => item.id);
+    expect([inScope('project', SEARCH), inScope('project', FEED)]).toEqual([[decision.id], [feed.id]]);
+    expect([inScope('family', SEARCH), inScope('family', FEED)]).toEqual([[decision.id], [feed.id]]);
+    expect(inScope('all', SEARCH)).toHaveLength(2);
+    // The hierarchy is drawn from the same scope: the open project alone, and both projects in All.
+    const sidebar = Object.entries(TREE).map(([id, thread]) => ({
+      id,
+      projectId: thread.projectId,
+      parentThreadId: thread.parentThreadId,
+    }));
+    const chart = (scope: 'project' | 'family' | 'all', projectId: string, currentThreadId: string) =>
+      scopedThreads(scope, sides(projectId), sidebar, currentThreadId).map((thread) => thread.id);
+    expect(chart('project', SEARCH, 'worker')).toEqual(['pm', 'worker']);
+    expect(chart('project', FEED, 'feedworker')).toEqual(['feedpm', 'feedworker']);
+    expect(chart('all', SEARCH, 'worker')).toHaveLength(4);
+    // A reader on a thread no scope shows gets the whole chart instead of an empty one.
+    expect(chart('project', SEARCH, 'feedworker')).toHaveLength(4);
+    say(
+      `\n## 6. Two projects\n\nThe list names the project of each item: ${both.map((item) => `${item.id} → ${item.projectId}`).join(', ')}.\n` +
+        `The project scope of ${SEARCH} holds ${inScope('project', SEARCH).length} of ${both.length}; All holds ${inScope('all', SEARCH).length}.\n` +
+        `The hierarchy draws ${chart('project', SEARCH, 'worker').join(', ')} for ${SEARCH}, ${chart('project', FEED, 'feedworker').join(', ')} for ${FEED}, and every thread for a reader outside both.`,
+    );
+
     await Bun.write(path.join(dir, 'transcript.md'), `${log.join('\n')}\n`);
     await Bun.write(
       path.join(dir, 'decision.json'),
       JSON.stringify(
-        { added: decision, listedAsCard: card, decided, ledger: entry, points, answerMessage: sent[0]!.text },
+        {
+          added: decision,
+          listedAsCard: card,
+          decided,
+          ledger: entry,
+          points,
+          secondProject: feed,
+          answerMessage: sent[0]!.text,
+        },
         null,
         2,
       ) + '\n',
