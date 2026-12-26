@@ -12,6 +12,8 @@ const globals = {
   Element: window.Element,
   Node: window.Node,
   NodeFilter: window.NodeFilter,
+  EventTarget: window.EventTarget,
+  Document: window.Document,
   MutationObserver: window.MutationObserver,
   CustomEvent: window.CustomEvent,
   Event: window.Event,

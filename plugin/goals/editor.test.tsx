@@ -17,6 +17,8 @@ const DOM_GLOBALS = {
   Element: window.Element,
   Node: window.Node,
   NodeFilter: window.NodeFilter,
+  EventTarget: window.EventTarget,
+  Document: window.Document,
   Text: window.Text,
   DocumentFragment: window.DocumentFragment,
   MutationObserver: window.MutationObserver,

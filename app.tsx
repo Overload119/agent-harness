@@ -1,5 +1,6 @@
 import { definePluginApp, useSettings, experimental_THREAD_ACTION_GROUPS } from '@get-bb/plugin-sdk/app';
 import { QuestionsPanel, SideChatOpener, SideChatRequests } from './plugin/questions-view';
+import { composerThreadId } from './plugin/composer-scope';
 import { SIDE_CHATS_TAB } from './plugin/side-chat-focus';
 import { Spoiler } from './plugin/spoiler/spoiler-view';
 import { SpoilerMarks } from './plugin/spoiler/marks-view';
@@ -38,7 +39,8 @@ export default definePluginApp((app) => {
     title: 'New Child Thread…',
     defaultShortcut: { key: 'Enter', mod: true, shift: true },
     run: ({ composer }) => {
-      if (composer.scope.kind !== 'new-thread') requestNewChildThread(composer.scope.threadId);
+      const threadId = composerThreadId(composer.scope);
+      if (threadId !== null) requestNewChildThread(threadId);
     },
   });
   app.slots.experimental_threadAction({

@@ -16,6 +16,7 @@ import {
   type PluginSidebarThread,
   type PluginThreadActionTarget,
 } from '@get-bb/plugin-sdk/app';
+import { composerThreadId } from './composer-scope';
 import { toast } from 'sonner';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import type { rpcContract } from '../server';
@@ -58,8 +59,18 @@ const actionTarget = (item: Question, live: PluginSidebarThread | undefined): Pl
   pinnedAt: item.menu.pinnedAt,
   sectionId: item.menu.sectionId,
   isUnread: live?.isUnread ?? false,
+  isHidden: true,
   status: item.menu.status as PluginThreadActionTarget['status'],
-  environment: item.menu.environmentId ? { id: item.menu.environmentId, path: live?.environment?.path ?? null } : null,
+  // A menu target wants the environment's setup state and its machine's lifecycle, which a sidebar row
+  // does not carry; the live entry knows its path, and a side chat bb still lists is ready to run.
+  environment: item.menu.environmentId
+    ? {
+        id: item.menu.environmentId,
+        path: live?.environment?.path ?? null,
+        status: 'ready',
+        hostLifecycle: 'active',
+      }
+    : null,
 });
 
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 'Could not update side chats.');
@@ -88,7 +99,7 @@ export function SideChatRequests() {
  */
 export function SideChatOpener() {
   const composer = useComposer();
-  const threadId = composer.scope.kind === 'new-thread' ? null : composer.scope.threadId;
+  const threadId = composerThreadId(composer.scope);
   const panel = useAppPanel();
   useEffect(() => {
     const attempt = () => {
@@ -500,25 +511,30 @@ export function Questions({ sourceThreadId }: { sourceThreadId: string }) {
           permissionPolicy="editable"
           className="questions-chat"
           focusRequest={1}
-          messageActions={[
+          experimental_messageActions={[
             {
               id: 'send-to-main',
               title: 'Send to main thread',
               icon: 'ArrowTurnBackward',
-              roles: ['assistant'],
-              run: async (message) => {
+              // Only an answer can be sent on; the host asks per message, so a user message draws nothing.
+              experimental_item: ({ message }) => {
                 const text = message.text.trim();
-                if (!text) return;
-                try {
-                  await sdk.threads.queuedMessages.create({
-                    threadId: sourceThreadId,
-                    senderThreadId: selected,
-                    input: [{ type: 'text', text, mentions: [] }],
-                  });
-                  toast.success('Sent to main thread');
-                } catch (cause) {
-                  toast.error(errorText(cause));
-                }
+                if (message.role !== 'assistant' || !text) return null;
+                return {
+                  label: 'Send to main thread',
+                  run: async () => {
+                    try {
+                      await sdk.threads.queuedMessages.create({
+                        threadId: sourceThreadId,
+                        senderThreadId: selected,
+                        input: [{ type: 'text', text, mentions: [] }],
+                      });
+                      toast.success('Sent to main thread');
+                    } catch (cause) {
+                      toast.error(errorText(cause));
+                    }
+                  },
+                };
               },
             },
           ]}

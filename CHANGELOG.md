@@ -5,6 +5,14 @@ can include unreleased work; pushing a commit does not automatically make a rele
 
 ## [Unreleased]
 
+### Upgrade
+
+- **bb 0.52 or newer.** The plugin is now typed and tested against SDK 0.6.255,
+  the SDK that bb 0.52.0 ships. `engines.bb` says `>=0.52` and the pin says
+  `0.6.255`; bb below 0.52 reports "requires newer bb" and keeps its installed
+  version. No migration: settings, decision history and the points ledger are
+  unchanged.
+
 ## [0.7.1](https://github.com/Overload119/agent-harness/releases/tag/v0.7.1) — 2026-12-21
 
 ### Added
