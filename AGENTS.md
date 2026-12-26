@@ -5,14 +5,12 @@
 - The primary product is the root BB plugin: `package.json`, `server.ts`,
   `app.tsx`, and `plugin/`. Install with `bb plugin install`; do not activate it
   in the user's BB merely to verify a source change.
-- Maintain skills in `skills/ah-<name>/SKILL.md.liquid`. Never edit generated
-  `.agents/skills`, `dist/skills`, or `dist/plugin-skills` copies directly.
-- `bun run export:skills` renders the portable selection to `dist/skills` and
-  all plugin skills to `dist/plugin-skills`. It bundles the Mermaid renderer's
-  dependency and compiles `instructions/AGENTS.md` into
+- Maintain skills in `skills/ah-<name>/SKILL.md.liquid`. Never edit the
+  generated `dist/plugin-skills` copies directly.
+- `bun run export:skills` renders every skill to `dist/plugin-skills`. It bundles
+  the Mermaid renderer's dependency and compiles `instructions/AGENTS.md` into
   `src/plugin/instructions.ts`. Commit these generated distribution resources
-  with their sources. `AGENTS.example.md` is the optional manual trigger block
-  for consumers who install only skills.
+  with their sources.
 - Keep reusable guidance free of personal paths and organization-specific dependencies. Label
   harness-specific adapters and report unsupported capabilities rather than
   silently changing relationships, permissions, or notification behavior.
@@ -74,8 +72,8 @@
   never behind a fold.
 - `bun run test:plugin` runs backend/component/distribution tests and typechecks
   production plugin entrypoints. `bb plugin types --check .` verifies the SDK pin.
-- Run `bun test test/setup/ test/harness/ test/support/` for retained installer
-  and shared-helper changes. Keep test fixtures isolated from user configuration.
+- Run `bun test test/skills/ test/support/` for export and shared-helper
+  changes. Keep test fixtures isolated from user configuration.
 - The release flow: `bun run release:start <version>`, then
   `bun run release:worktree <version>` (permanent checkout beside the
   repository), port work there, `bun run release:trial <version> --yes` to try
@@ -94,19 +92,14 @@
 - The loop runner, run-state helper, visualizer, and memory counter are removed.
   Do not reintroduce their source, build targets, tests, or dependencies.
 
-## Legacy bootstrap
+## Skills tree
 
-- `bin/setup`, `install.sh`, and `src/setup/` retain the older project bootstrap
-  flow. They are not the primary BB install path and are not run by the plugin.
-- Rebuild installer changes with `bun run build:legacy`. Verify with the source
-  checkout's `bin/setup --yes --overwrite` from an isolated destination project.
-  Do not run setup here as a required maintenance step.
-- Setup strips the `ah-` directory prefix when installing templates, for example
-  `skills/ah-r-plan` becomes `.agents/skills/r-plan` in the destination. The BB
-  plugin export uses each skill's frontmatter name.
-- User-facing OpenCode commands live in `src/opencode/commands/`; setup copies
-  them to the destination `.opencode/commands/`. Do not ship a `memory` skill:
-  BB supplies that skill and owns project and global memory.
+- BB installs the plugin, so `dist/plugin-skills` is the only skills tree. A
+  skill's frontmatter `name` is its installed folder name.
+- `src/skills/` holds the renderer only: it reads the templates, renders Liquid,
+  and hashes directories. Do not add plugin features there.
+- Do not ship a `memory` skill: BB supplies that skill and owns project and
+  global memory.
 
 ## Goals workflow
 

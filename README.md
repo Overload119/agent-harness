@@ -164,9 +164,9 @@ alone never authorizes a merge. The plugin does not run Git, push or deploy.
 | `sync-harness` | Manually generalize personal harness improvements with install checks and resumable review checkpoints. |
 | `weekly-goals-brief` | On request, assess goals per owning PM from scoped evidence, or make an explicit goal change. |
 | `decisions` | Record, read and answer decisions and product reviews that wait on the user, with briefs and mocks. |
-| `chief-of-staff` | Run a tree of threads: a Chief of Staff over PMs, and PMs over Coder and Analyst workers. Covers hiring, briefs, passing work down, reading reports, and what blocks the user. BB plugin only; not in the skills-only export. |
+| `chief-of-staff` | Run a tree of threads: a Chief of Staff over PMs, and PMs over Coder and Analyst workers. Covers hiring, briefs, passing work down, reading reports, and what blocks the user. |
 | `side-chats` | Use the panel for context-preserving questions and selected-answer handoffs. |
-| `spoiler` | Hide an answer behind a **Show answer** button and collect "Got it" / "Missed" marks. BB plugin only; not in the skills-only export. |
+| `spoiler` | Hide an answer behind a **Show answer** button and collect "Got it" / "Missed" marks. |
 
 The full plugin also ships the retained commit, review, verification, shipping,
 implementation-research, Mermaid, and oneshot skills. `r-plan` replaces
@@ -363,61 +363,11 @@ request belongs to. Side chats get nothing, because they already hold the source
 conversation. This block is on even when the standing preferences setting is off,
 because it states facts about the thread rather than preferences.
 
-## Optional skills-only import
-
-For other agents, or when you only want the portable skill files, run this inside
-the destination project:
-
-```sh
-npx skills add https://github.com/Overload119/agent-harness/tree/main/dist/skills
-```
-
-The [skills CLI](https://github.com/vercel-labs/skills) lets you choose skills and
-agents. For example:
-
-```sh
-npx skills add https://github.com/Overload119/agent-harness/tree/main/dist/skills \
-  --skill user-scenarios restate plain-communication unsure --agent claude-code codex --yes
-```
-
-Use `--list` to preview, `--global` for user-level installation, or repeat the
-command to import updates. To try unpushed changes from another project:
-
-```sh
-npx skills add /path/to/agent-harness/dist/skills
-```
-
-This installs skill files only. It does not install the panel, activate standing
-rules, run setup, or edit `AGENTS.md`. Copy the desired sections from
-[AGENTS.example.md](AGENTS.example.md) into the destination's always-loaded
-instructions if you want automatic summaries and reliable suffix routing.
-
-## Verification lanes
-
-Each lane proves one kind of claim. Name the claim, the lane and the evidence;
-if a lane cannot answer the claim, say so and name the one that can, rather
-than improvising something that looks like proof.
-
-| Lane | Claim it proves | Command or file | Evidence |
-| --- | --- | --- | --- |
-| Unit check | One pure function | `bun test <file>.test.ts` | the assertion |
-| Host check | The real handlers, CLI, KV and SQLite | `plugin/**/*.test.ts`, `test/plugin/` | assertions on the fake host |
-| Slot check | One app registration, mounted | `renderSlot` in `plugin/**/*.view.test.tsx` | the rendered DOM |
-| Journey | Add, list, decide and deliver, end to end | `test/e2e/<name>.test.tsx` | its transcript and pictures |
-| Page preview | A person clicks the shipped bundle | `bun run preview` | a recording |
-| Instance preview | A real `bb-server` loads the plugin | `bun run preview:bb` | a picture of one page |
-| Trial install | The candidate in your own BB | `bun run release:trial <version>` | `bb plugin list` |
-| Visual state | A changed screen, from the shipped components | `bun run visual:report` | one PNG per state |
-
-A fake host proves behaviour, not live layout; a page preview proves a click,
-not BB's own window; an instance preview without a machine and a provider has
-no thread, so it cannot show a decision card.
-
 ## Maintain and verify
 
 Edit `skills/ah-<name>/SKILL.md.liquid`, not generated copies. The export script
-renders the portable selection to `dist/skills/` and all plugin skills to
-`dist/plugin-skills/`. It also compiles the standing instructions into
+renders every skill to `dist/plugin-skills/`. It also compiles the standing
+instructions into
 `src/plugin/instructions.ts` and bundles the Mermaid renderer's dependency so
 that helper can run outside this checkout. Bun is required to run the renderer.
 
@@ -564,7 +514,7 @@ test the distribution without installing or activating it in this source checkou
 
 Invoke **“Sync my harness improvements into agent-harness”** (or `$sync-harness`)
 with the source and distribution repositories available. This manual workflow is
-included in the BB plugin, skills-only export, and legacy project bootstrap. It
+included in the BB plugin. It
 requires Git and Bun; it does not create a schedule or copy changes automatically.
 
 Keep machine paths and review state in an ignored local directory, normally
@@ -577,38 +527,6 @@ classifies and adapts useful changes, updates their installation paths, and test
 fresh installation and upgrade in disposable destinations before checkpointing.
 Failed checks leave checkpoints unchanged; omitted files remain unreviewed.
 Maintaining this distribution never requires applying its preferences to itself.
-
-### Legacy project bootstrap
-
-`install.sh`, `bin/setup`, and `src/setup/` remain available for the older project
-bootstrap flow. They are separate from the primary BB installation and are not
-run by `bb plugin install` or `npx skills add`. They render skills into a destination
-project and copy user-facing OpenCode commands. They no longer install a memory
-CLI or the internal `do-later` command. Upgrades remove the unmodified legacy
-memory instructions and managed skill, but leave existing notes and local edits
-alone. Review old notes before saving useful facts with
-`bb memory add --scope project`. Remove old untracked CLI copies manually if
-no longer needed.
-
-Use `bun run build:legacy` after editing that installer. Verify it from an isolated
-destination with the source checkout's `bin/setup --yes --overwrite`; do not run
-setup here just to maintain distribution sources. Locally edited managed skills
-are preserved when retired sources are removed. Existing `.agents/` copies in
-this checkout are installation artifacts, not distribution source.
-
-Keep `.agents/agent-harness-install.json` locally between legacy setup runs, but
-do not commit it. It records absolute source/destination paths and installed file
-hashes so upgrades can identify managed skills and preserve local edits. Setup
-adds an ignore rule for this file; it does not untrack files already committed
-by a destination project. For a previously tracked manifest, run
-`git rm --cached -- .agents/agent-harness-install.json` to keep the local file
-while removing it from Git. Deleting it loses the ownership record: existing
-skill directories then remain unmanaged, even with `--overwrite`.
-
-This source repository also ignores installed `.agents/skills/` copies. Consumer
-projects can choose to track their installed skills; setup does not ignore those
-directories. The maintained sources are `skills/`, and the distributable exports
-are `dist/skills/` and `dist/plugin-skills/`.
 
 ### Visual explanations and teaching
 

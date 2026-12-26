@@ -155,8 +155,8 @@ bb agent-harness search reindex [--json]
 
 Without the plugin, or with it disabled, BB draws a spoiler block as an ordinary
 code block with the content in view. `experimental_codeFenceRenderer` is an
-experimental SDK surface. The skill is `../skills/ah-spoiler/SKILL.md.liquid`; it
-is exported to the plugin only, not to the skills-only selection.
+experimental SDK surface. The skill is `../skills/ah-spoiler/SKILL.md.liquid` and
+is published with the rest of the plugin's skills.
 
 ## Child thread context
 

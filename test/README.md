@@ -4,8 +4,7 @@ This repo uses Bun's built-in test runner for every test target.
 
 ## Where tests go
 
-- `test/harness/`: direct tests for harness path and repo-local helper behavior.
-- `test/setup/`: integration-heavy tests for setup, install, and managed-file flows.
+- `test/skills/`: the skill renderer and the scripts a shipped skill runs.
 - `test/support/`: shared fixtures plus tests that validate the fixture helpers themselves.
 - `test/plugin/`: root plugin instructions, settings, RPC integration, and skill distribution.
 - `plugin/*.test.ts` and `plugin/*.test.tsx`: Side chats backend and native component behavior.
@@ -24,22 +23,15 @@ Keep new test files in the area that matches the source code they exercise and n
 # full suite
 bun run test
 
-# harness scope
-bun run test:harness
-
-# setup scope
-bun run test:setup
-
 # plugin behavior and production typecheck
 bun run test:plugin
 
 # Git install packaging, from the committed tree (requires Git, npm, and BB)
 bun run test:plugin:git
 
-
 # support scope
 bun run test:support
 
 # single file
-bun run test:file -- test/setup/run.test.ts
+bun run test:file -- test/skills/sync-harness.test.ts
 ```
